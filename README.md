@@ -49,7 +49,7 @@ Most personal AI projects invent another memory database. Seraph puts the engine
 Rolling homegrown encryption locks real people out of their own lives, and unlocking a password-manager CLI inside an agent shell turns prompt injection into a vault breach. Seraph avoids both:
 
 1. **Physical two-tier split (`SERAPH_DATA_DIR`):** Keep your private folder (`USER.md`, `life/`, `docs/`, `plans/`, `now.md`) outside this public repo, protected by OS full-disk encryption (FileVault, BitLocker, LUKS2) or **Cryptomator** for encrypted cloud sync.
-2. **Active "refuse-to-store" guard (`R-PRIV-03`):** Checksummed stdlib detectors (IBAN Mod-97, Aadhaar Verhoeff, Luhn cards, US SSN, German Steuer-ID, Indian PAN, private keys, context-gated passports) block raw secrets *before* disk write. Secrets stay in Bitwarden / KeePassXC / 1Password; Seraph holds only dates and pointers.
+2. **Active "refuse-to-store" guard (`R-PRIV-03`):** Checksummed stdlib detectors (IBAN Mod-97, Luhn cards, US SSN, German Steuer-ID, national tax IDs, private keys, context-gated passports) block raw secrets *before* disk write. Secrets stay in Bitwarden / KeePassXC / 1Password; Seraph holds only dates and pointers.
 3. **Anti-lockout recovery:** Print `_templates/emergency-sheet.md` offline by hand, and back up your private folder as a filename-hiding tarball encrypted to **two independent `age` recipients** (daily key + offline recovery key):
 
 ```bash
