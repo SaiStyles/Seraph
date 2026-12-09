@@ -1,52 +1,63 @@
 # Seraph
 
-**A language model without a harness forgets your life by tomorrow and guesses the rules today.**
+> **An AI model without a harness is an amnesiac guesser.**
+> **With Seraph, your own life and verified official rules *are* the harness.**
 
-With Seraph, your own plain files and a library of verified official rules become the harness. Every claim is proved word for word against a fetched source, and every bureaucratic wall you clear leaves verified rules and playbooks behind in `commons/` so you never start from zero twice.
+Open a blank chat when life gets complicated and a raw model does the same thing every time: it forgets your family by tomorrow, invents a legal deadline with a straight face, and forces you to start from zero all over again.
 
-Named after the seraph of Isaiah 6, who touches a person's lips with a live coal to burn away falsehood before a word is spoken and then steps back so the human answers freely. Capable people do not need an AI to run their lives or hoard their secrets. They need the paperwork fog cleared, the exact law proved, colliding dates and money put in one place, and the decision left in their hands.
+**Seraph flips the stack.** Your people, places, open plans, deadlines, and cash flow live in plain markdown on your machine. Every rule the model cites must come from a fetched official source, checked word for word against the raw text and proven across a seven-row constraint ledger. Every bureaucratic wall you clear leaves verified claims and a playbook behind in `commons/`, so the harness compounds with your life rather than resetting every session.
 
-## How it works in practice: relocating for a new job
+In **Isaiah 6**, a seraph carries a live coal from the altar to touch Isaiah's lips, burning away falsehood before a word is spoken, guarding what is sacred, and stepping back so a capable man can answer freely. Seraph leaves the wheel in your hands: it clears the paperwork fog, proves the exact law, and lays out your colliding dates and money in one place without hoarding your passport.
 
-Say you accept a job in another city or country. You have a lease to exit, an employer notice period, a security deposit to recover, a move-in date that might trigger double rent, and family passports to check before booking travel.
+---
 
-1. Seraph loads the matching playbook from `commons/playbooks/` and asks the questions that change your options first: your true tenancy start date, whether the new employer offers relocation support or a flexible start date, whether the landlord may agree to shorter notice, and whether any family documents expire soon.
-2. It reuses verified claims already in `commons/claims/` (and fetches any missing official statute or agency guidance with `_tools/fetch.py`), proving every quote word for word with `_tools/quotes.py` and checking all seven constraint rows (`subject`, `conditions`, `numbers`, `modality`, `exceptions`, `scope`, `quote-subject`). Anything still unverified is grouped at the bottom under one `Not checked yet:` line.
-3. If you accidentally paste a raw IBAN, SSN, passport number, or card number for a deposit refund or form, `R-PRIV-03` blocks the write before it touches disk. Seraph stores only a pointer (`vault-ref: Bitwarden > Main Bank`) and drafts your termination notice and emails with `[FILL: IBAN (from your password manager)]` placeholders.
-4. `_tools/now.py` lines up your statutory tenancy notice, employer notice, deposit return date, and document expiry dates in `now.md`, summing rent and deposit cash flows per currency in `Money ahead` so overlaps show up immediately.
+## See it in action: relocating for a new job
 
-The folders, templates, and verification gates stay behind the scenes. In chat, you get verified rules with checked dates, clear trade-offs, copy-ready letters, and one live schedule.
+You accept a job in another city or country. Suddenly you are juggling an employer notice period, a residential lease with tiered statutory notice, a security deposit, potential double rent, and family passports.
 
-## Architecture
+- **Playbooks ask the right questions first.** Seraph checks `commons/playbooks/` before searching the web, bringing up the real leverage points right away (your true move-in date, whether the new employer offers relocation help or a flexible start date, whether mutual early lease exit is legal, and which family documents expire soon).
+- **Zero hallucinated rules.** Verified rules in `commons/claims/` are reused on the spot. Missing rules are fetched from official government sites (`_tools/fetch.py`), matched word for word (`_tools/quotes.py`), and reviewed by an independent verifier across all 7 constraints (`subject`, `conditions`, `numbers`, `modality`, `exceptions`, `scope`, `quote-subject`). Anything still unchecked goes together under a single `Not checked yet:` line.
+- **Raw secrets never hit disk.** Paste an IBAN, SSN, passport number, or card number by mistake and `R-PRIV-03` blocks the write *before* it lands, saving only a pointer (`vault-ref: Bitwarden > Main Bank`) and placing `[FILL: IBAN — from your password manager]` in every drafted letter.
+- **Every deadline and currency in one place.** `_tools/now.py` lines up your tenancy notice, resignation date, deposit return, and expiring passports in `now.md`, summing rent and deposit flows per currency in `Money ahead` so cash-flow clashes stand out immediately.
 
-Seraph keeps the entire core in pure Python stdlib (`_tools/`), built on [ICM, the Interpretable Context Methodology](https://github.com/RinDig/icm-architect). Each stage loads only the files it needs, and deterministic hooks enforce behavior across agents.
+All of the pipeline stages, templates, and verification checks stay behind the scenes. You get calm guidance, verified rules with checked dates, copy-ready letters, and one up-to-date schedule.
 
-| Component | Role |
+---
+
+## Under the hood
+
+Most personal AI projects invent another memory database. Seraph puts the engineering where it counts: **evidence, privacy boundaries, and deterministic enforcement**, built on a 100% Python stdlib core.
+
+| Layer | What it does |
 |---|---|
-| `AGENTS.md`, `CONTEXT.md`, `_shared/`, `_templates/` | File-based workflow (`intake`, `research`, `verify`, `plan`, `guide`) with strict stage checks and minimal context loading. |
-| `commons/claims/` and `commons/playbooks/` | Public library of verified rules (50+ claims, 102 verbatim quotes across DE, IE, PL, ID, and EU) plus life-moment playbooks for common traps and knock-ons. |
-| `_tools/check.py` + cross-agent hooks | Deterministic rule engine (`R-GEN-01` through `R-VOICE-01`) wired into `PreToolUse`, `PostToolUse`, and `Stop` hooks for Antigravity, Claude Code, Codex CLI, and Gemini CLI. |
-| `_tools/quotes.py` and `_tools/fetch.py` | Unicode-aware verbatim quote checker (flags cuts that drop negations). `fetch.py` respects `robots.txt`, detects HTTP 200 bot challenges, and extracts born-digital PDFs with `Page N` markers via optional `pypdf`. |
-| `_tools/now.py` and `_tools/schedule_install.py` | Zero-token aggregator for overdue items, 30-day deadlines, stalled intake plans, per-currency `Decimal` money ahead, RFC 5545 `.ics` export, and privacy-safe `ntfy` reminders via OS timers (`systemd`, `cron`, `launchd`). |
-| `doors/mcp_server.py` | Optional local stdio MCP server (official MCP Python SDK v2) with realpath symlink containment, server-side `R-PRIV-03` secret blocking, and server-side stage-gate enforcement. |
-| `tests/evals/` and `_tools/passk.py` | Harbor-compatible evaluation tasks and a tau-bench `pass^k` reliability scorer reporting failure rates per rule ID. |
+| **File-based state machine** (`AGENTS.md`, `CONTEXT.md`, `_shared/`, `_templates/`) | Built on [ICM](https://github.com/RinDig/icm-architect). Each stage loads only the cards it touches, keeping context lean. |
+| **Open Bureaucracy Commons** (`commons/claims/`, `commons/playbooks/`) | 50+ verified rules (102 exact quotes across DE, IE, PL, ID, EU) paired with community playbooks for common traps and knock-ons. |
+| **Deterministic cross-agent hooks** (`_tools/check.py`) | Enforces rule IDs `R-GEN-01` through `R-VOICE-01` via `PreToolUse`, `PostToolUse`, and `Stop` hooks in **Antigravity, Claude Code, Codex CLI, and Gemini CLI**, with retry loop guards. |
+| **Verbatim quote & source engine** (`_tools/quotes.py`, `_tools/fetch.py`) | Unicode-aware word-for-word quote checking (catches cuts that drop negations). `fetch.py` honors `robots.txt`, detects HTTP 200 bot challenges, and extracts born-digital PDFs with `Page N` markers via optional `pypdf`. |
+| **Zero-token tracking & reminders** (`_tools/now.py`, `_tools/schedule_install.py`) | Overdue alerts, 30-day deadlines, stalled intake plans, exact `Decimal` multi-currency cash flow, RFC 5545 `.ics` calendar export, and privacy-safe `ntfy` pushes via OS timers (`systemd`, `cron`, `launchd`). |
+| **Local stdio MCP server** (`doors/mcp_server.py`) | Optional Door 2 server (official MCP Python SDK v2) with symlink/realpath containment, server-side `R-PRIV-03` secret blocking, and server-side stage-gate enforcement. |
+| **Reliability evals** (`tests/evals/`, `_tools/passk.py`) | Harbor-compatible known-answer and simulated-user tasks plus tau-bench `pass^k` scoring with per-rule-ID failure rates. |
 
-## Privacy without custom crypto
+---
 
-Seraph avoids two common traps: rolling custom encryption that locks users out of their own data, and unlocking password-manager CLIs inside an agent shell where prompt injection can read secrets.
+## Privacy: the Bitwarden way (no custom crypto)
 
-1. Set `SERAPH_DATA_DIR` (or `.seraph-data`) to keep your private life folder (`USER.md`, `life/`, `docs/`, `plans/`, `now.md`) physically outside this public repository, protected by OS full-disk encryption (FileVault, BitLocker, LUKS2) or Cryptomator for cloud sync.
-2. Keep raw passport numbers, SSNs, IBANs, Aadhaar, payment cards, German Steuer-IDs, Indian PANs, private keys, and PDF scans in your own password manager (Bitwarden, KeePassXC, 1Password) or cold vault. Seraph cards hold only dates and pointers (`vault-ref:`, `file-ref:`), and `R-PRIV-03` checksummed detectors block raw IDs before write.
-3. Print `_templates/emergency-sheet.md` to record recovery keys offline by hand, and back up your private folder as a filename-hiding tarball encrypted to two independent `age` recipients (daily key plus offline recovery key):
+Rolling homegrown encryption locks real people out of their own lives, and unlocking a password-manager CLI inside an agent shell turns prompt injection into a vault breach. Seraph avoids both:
+
+1. **Physical two-tier split (`SERAPH_DATA_DIR`):** Keep your private folder (`USER.md`, `life/`, `docs/`, `plans/`, `now.md`) outside this public repo, protected by OS full-disk encryption (FileVault, BitLocker, LUKS2) or **Cryptomator** for encrypted cloud sync.
+2. **Active "refuse-to-store" guard (`R-PRIV-03`):** Checksummed stdlib detectors (IBAN Mod-97, Aadhaar Verhoeff, Luhn cards, US SSN, German Steuer-ID, Indian PAN, private keys, context-gated passports) block raw secrets *before* disk write. Secrets stay in Bitwarden / KeePassXC / 1Password; Seraph holds only dates and pointers.
+3. **Anti-lockout recovery:** Print `_templates/emergency-sheet.md` offline by hand, and back up your private folder as a filename-hiding tarball encrypted to **two independent `age` recipients** (daily key + offline recovery key):
 
 ```bash
 python3 -I _tools/backup.py --out ~/Backups/seraph.tar.age -r <primary-key> -r <recovery-key>
 python3 -I _tools/backup.py --verify ~/Backups/seraph.tar.age -i ~/.config/age/key.txt
 ```
 
+---
+
 ## Quickstart
 
-### Coding agents (Antigravity, Claude Code, Codex CLI, OpenCode)
+### Door 1: Coding Agents (Antigravity, Claude Code, Codex CLI, OpenCode)
 
 ```bash
 git clone https://github.com/SaiStyles/Seraph.git
@@ -54,7 +65,7 @@ cd Seraph
 export SERAPH_DATA_DIR=~/SeraphLife
 ```
 
-Open the folder in your coding agent and say hello. It reads `AGENTS.md`, sets up your private cards in `SERAPH_DATA_DIR`, and activates project hooks (`.agents/hooks.json`, `.claude/settings.json`, `.codex/hooks.json`, `.gemini/settings.json`).
+Open the folder in your agent and say hello. It reads `AGENTS.md`, sets up your private cards in `SERAPH_DATA_DIR`, and activates project hooks (`.agents/hooks.json`, `.claude/settings.json`, `.codex/hooks.json`, `.gemini/settings.json`).
 
 Run zero-token updates and reminders anytime:
 
@@ -64,24 +75,26 @@ python3 -I _tools/now.py --notify https://ntfy.sh/your-private-topic
 python3 -I _tools/schedule_install.py --notify https://ntfy.sh/your-private-topic --apply
 ```
 
-### Portable skill, plugin, and local stdio MCP
+### Door 2: Skill, Plugin & Local Stdio MCP
 
-- Skill: `.agents/skills/seraph/SKILL.md`
+- Portable skill: `.agents/skills/seraph/SKILL.md`
 - Plugin manifest: `.claude-plugin/plugin.json` (importable in Antigravity CLI via `agy plugin import`)
-- Local stdio MCP server (optional extras; `_tools/` stays pure stdlib):
+- Local stdio MCP server (optional extras; core `_tools/` stays zero-dependency stdlib):
 
 ```bash
 pip install -e "./doors[mcp,pdf]"
 python3 doors/mcp_server.py
 ```
 
+---
+
 ## Contributing to `commons/`
 
-Add verified rules (`commons/claims/<cc>/`) or life-moment playbooks (`commons/playbooks/<cc>/`), then run the release checks before opening a pull request:
+Verified rules (`commons/claims/<cc>/`) and life-moment playbooks (`commons/playbooks/<cc>/`) are open source for everyone. Before opening a PR, prove every quote and verify zero private leaks:
 
 ```bash
 python3 -I _tools/quotes.py commons
 python3 -I _tools/check.py --all --release
 ```
 
-MIT License. Built on [ICM, the Interpretable Context Methodology](https://github.com/RinDig/icm-architect).
+**MIT License.** Built on [ICM, the Interpretable Context Methodology](https://github.com/RinDig/icm-architect).
