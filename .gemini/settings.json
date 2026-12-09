@@ -1,0 +1,39 @@
+{
+  "hooks": {
+    "BeforeTool": [
+      {
+        "matcher": "write_file|replace",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I _tools/check.py --hook --agent gemini",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "AfterTool": [
+      {
+        "matcher": "write_file|replace",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I _tools/check.py --hook --agent gemini",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "AfterAgent": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I _tools/check.py --hook --agent gemini",
+            "timeout": 15
+          }
+        ]
+      }
+    ]
+  }
+}

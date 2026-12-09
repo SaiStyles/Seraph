@@ -1,0 +1,32 @@
+title = "Seraph Betterleaks / Gitleaks Config"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "seraph-iban"
+description = "Potential IBAN bank account number"
+regex = '''\b[A-Z]{2}\d{2}(?:[\s-]?[A-Z0-9]){11,30}\b'''
+keywords = ["iban", "DE", "GB", "IE", "FR", "NL", "ES", "IT", "PL", "SE"]
+
+[[rules]]
+id = "seraph-us-ssn"
+description = "Potential US Social Security Number"
+regex = '''\b(?!000|666|9\d\d)\d{3}-(?!00)\d{2}-(?!0000)\d{4}\b'''
+
+[[rules]]
+id = "seraph-in-pan"
+description = "Potential Indian PAN"
+regex = '''\b[A-Z]{3}[PCHFATBLJG][A-Z]\d{4}[A-Z]\b'''
+
+[[rules]]
+id = "seraph-ntfy-token"
+description = "ntfy Bearer token"
+regex = '''\btk_[A-Za-z0-9]{20,}\b'''
+
+[allowlist]
+description = "Ignore templates and synthetic test fixtures"
+paths = [
+  '''^_templates/''',
+  '''^tests/evals/''',
+]

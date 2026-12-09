@@ -1,0 +1,35 @@
+{
+  "seraph-check": {
+    "PreToolUse": [
+      {
+        "matcher": "write_file|edit_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I ../_tools/check.py --hook --agent antigravity",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "write_file|edit_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I ../_tools/check.py --hook --agent antigravity",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "python3 -I ../_tools/check.py --hook --agent antigravity",
+        "timeout": 15
+      }
+    ]
+  }
+}

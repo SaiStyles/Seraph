@@ -1,0 +1,1080 @@
+#!/usr/bin/env python3
+"""Deterministic rule checker and cross-agent hook runner for Seraph.
+
+Usage:
+    python3 -I _tools/check.py --file <path>
+    python3 -I _tools/check.py --turn [--message TEXT | --message-file PATH]
+    python3 -I _tools/check.py --all [--release]
+    python3 -I _tools/check.py --hook --agent claude|codex|gemini|cursor|copilot|opencode
+
+Add --json for machine-readable output (useful for Harbor reward.json and pass^k).
+Standard library only. Never prints private phrases from commons/_meta/keep-out.txt.
+"""
+import argparse
+import datetime as dt
+from decimal import Decimal, InvalidOperation
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _paths import find_keep_out, resolve_roots  # noqa: E402
+
+try:
+    sys.stdout.reconfigure(encoding="utf-8")
+    sys.stderr.reconfigure(encoding="utf-8")
+except Exception:
+    pass
+
+FRONT = re.compile(r"\A---\s*\n(.*?)\n---(?:\s*\n|\Z)", re.S)
+PLACEHOLDER = re.compile(r"\{[A-Za-z][^}\n]{1,120}\}")
+QUOTE = re.compile(r'"([^"\n]+?)"\s*\(([A-Za-z0-9_.-]+)(?:\s+([^)]*))?\)')
+WORDS_HEADING = re.compile(r"^#{1,6}\s*in\s+(?:their|his|her|the speaker'?s?)\s+words\s*$", re.I)
+CONSTRAINTS_HEADING = re.compile(r"^#{1,6}\s*constraints\s*$", re.I)
+VALUES_HEADING = re.compile(r"^#{1,6}\s*values\s*$", re.I)
+CONSTRAINT_ROW = re.compile(r"^[-*]\s*([a-z][a-z0-9-]*)\s*:\s*(.*)$", re.I)
+VALUE_ROW = re.compile(r"^[-*]\s*([^\s:]+)\s*:\s*(.*)$")
+REQUIRED_CONSTRAINTS = (
+    "subject",
+    "conditions",
+    "numbers",
+    "modality",
+    "exceptions",
+    "scope",
+    "quote-subject",
+)
+NON_EMPTY_CONSTRAINTS = {"subject", "modality", "scope"}
+VALID_SOURCE_KINDS = {"statute", "agency-guidance", "official-guide"}
+VALID_FLOWS = {"in", "out"}
+VALID_RECURS = {"none", "weekly", "monthly", "yearly"}
+
+URL_RE = re.compile(r"https?://\S+", re.I)
+HEX_LONG_RE = re.compile(r"\b[0-9a-fA-F]{16,}\b")
+FILL_MARKER_RE = re.compile(r"\[FILL:[^\]]*\]", re.I)
+IBAN_RE = re.compile(r"\b([A-Z]{2}\d{2}(?:[\s-]?[A-Z0-9]){11,30})\b")
+AADHAAR_RE = re.compile(r"(?<![+\dA-Za-z])([2-9]\d{3}[\s-]?\d{4}[\s-]?\d{4})(?![\dA-Za-z])")
+CARD_RE = re.compile(
+    r"(?<![+\dA-Za-z])((?:4\d{3}|5[1-5]\d{2}|222[1-9]|22[3-9]\d|2[3-6]\d{2}|27[01]\d|2720|3[47]\d{2}|6011|65\d{2})(?:[\s-]?\d){9,15})(?![\dA-Za-z])"
+)
+SSN_RE = re.compile(r"(?<![\dA-Za-z])(?!000|666|9\d\d)(\d{3})-(?!00)(\d{2})-(?!0000)(\d{4})(?![\dA-Za-z])")
+STEUER_ID_RE = re.compile(r"(?<![+\dA-Za-z])([1-9]\d{10})(?![\dA-Za-z])")
+PAN_RE = re.compile(r"\b([A-Z]{3}[PCHFATBLJG][A-Z]\d{4}[A-Z])\b")
+PRIVKEY_RE = re.compile(
+    r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----|"
+    r"\b(?:AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36,}|sk-(?:live|test|proj|ant)-[A-Za-z0-9_-]{20,})\b"
+)
+CONTEXT_ID_RE = re.compile(
+    r"\b(?:passport(?:[ \t]*(?:no|num|number|#))?|reisepass(?:-?nr)?|pass-?nr|"
+    r"ausweis-?nr|personalausweis|national[ \t]+id|steuer-?id|steuernummer|tax[ \t]+id)\b"
+    r"[^\n]{0,20}?(?::|=|#|\bno\.?|\bnr\.?|[ \t])[ \t]*([A-Z0-9][A-Z0-9-]{5,18})\b",
+    re.I,
+)
+VAULT_WORD_RE = re.compile(r"\b(?:bitwarden|1password|keepass|vault|cryptomator|none|unknown|pointer|example|sha256|sha512)\b|^\d{4}-\d{2}-\d{2}$", re.I)
+
+VERHOEFF_D = (
+    (0, 1, 2, 3, 4, 5, 6, 7, 8, 9),
+    (1, 2, 3, 4, 0, 6, 7, 8, 9, 5),
+    (2, 3, 4, 0, 1, 7, 8, 9, 5, 6),
+    (3, 4, 0, 1, 2, 8, 9, 5, 6, 7),
+    (4, 0, 1, 2, 3, 9, 5, 6, 7, 8),
+    (5, 9, 8, 7, 6, 0, 4, 3, 2, 1),
+    (6, 5, 9, 8, 7, 1, 0, 4, 3, 2),
+    (7, 6, 5, 9, 8, 2, 1, 0, 4, 3),
+    (8, 7, 6, 5, 9, 3, 2, 1, 0, 4),
+    (9, 8, 7, 6, 5, 4, 3, 2, 1, 0),
+)
+VERHOEFF_P = (
+    (0, 1, 2, 3, 4, 5, 6, 7, 8, 9),
+    (1, 5, 7, 6, 2, 8, 3, 0, 9, 4),
+    (5, 8, 0, 3, 7, 9, 6, 1, 4, 2),
+    (8, 9, 1, 6, 0, 4, 3, 5, 2, 7),
+    (9, 4, 5, 3, 1, 2, 6, 8, 7, 0),
+    (4, 2, 8, 6, 5, 7, 3, 9, 0, 1),
+    (2, 7, 9, 3, 8, 0, 6, 4, 1, 5),
+    (7, 0, 4, 6, 9, 1, 3, 2, 5, 8),
+)
+
+
+def valid_iban(raw):
+    s = re.sub(r"[\s-]+", "", raw).upper()
+    if not (15 <= len(s) <= 34) or not re.fullmatch(r"[A-Z]{2}\d{2}[A-Z0-9]+", s):
+        return False
+    rearranged = s[4:] + s[:4]
+    expanded = "".join(str(ord(c) - 55) if c.isalpha() else c for c in rearranged)
+    return int(expanded) % 97 == 1
+
+
+def valid_verhoeff(raw):
+    digits = re.sub(r"[\s-]+", "", raw)
+    if len(digits) != 12 or not digits.isdigit() or digits[0] in "01":
+        return False
+    c = 0
+    for i, ch in enumerate(reversed(digits)):
+        c = VERHOEFF_D[c][VERHOEFF_P[i % 8][int(ch)]]
+    return c == 0
+
+
+def valid_luhn(raw):
+    digits = re.sub(r"[\s-]+", "", raw)
+    if not (13 <= len(digits) <= 19) or not digits.isdigit():
+        return False
+    if digits.startswith(("34", "37")) and len(digits) != 15:
+        return False
+    if not digits.startswith(("4", "34", "37")) and len(digits) != 16:
+        return False
+    total = 0
+    for i, ch in enumerate(reversed(digits)):
+        n = int(ch)
+        if i % 2 == 1:
+            n *= 2
+            if n > 9:
+                n -= 9
+        total += n
+    return total % 10 == 0
+
+
+def valid_de_steuer_id(raw):
+    if len(raw) != 11 or not raw.isdigit() or raw[0] == "0":
+        return False
+    first10 = raw[:10]
+    counts = {}
+    for ch in first10:
+        counts[ch] = counts.get(ch, 0) + 1
+    freq = sorted(counts.values(), reverse=True)
+    if freq not in ([2, 1, 1, 1, 1, 1, 1, 1, 1], [3, 1, 1, 1, 1, 1, 1, 1]):
+        return False
+    product = 10
+    for ch in first10:
+        s = (int(ch) + product) % 10
+        if s == 0:
+            s = 10
+        product = (2 * s) % 11
+    check = (11 - product) % 10
+    return check == int(raw[10])
+
+
+def scan_raw_secrets(text):
+    """Return list of secret kinds found in text without ever returning the raw secret value."""
+    if not text:
+        return []
+    found = []
+    if PRIVKEY_RE.search(text):
+        found.append("private key or API token")
+    cleaned = FILL_MARKER_RE.sub(" ", PLACEHOLDER.sub(" ", HEX_LONG_RE.sub(" ", URL_RE.sub(" ", text))))
+    if any(valid_iban(m.group(1)) for m in IBAN_RE.finditer(cleaned)):
+        found.append("IBAN")
+    if any(valid_luhn(m.group(1)) for m in CARD_RE.finditer(cleaned)):
+        found.append("payment card number")
+    if SSN_RE.search(cleaned):
+        found.append("US SSN")
+    if PAN_RE.search(cleaned):
+        found.append("Indian PAN")
+    if any(valid_verhoeff(m.group(1)) for m in AADHAAR_RE.finditer(cleaned)):
+        found.append("Aadhaar number")
+    if any(valid_de_steuer_id(m.group(1)) for m in STEUER_ID_RE.finditer(cleaned)):
+        found.append("German Steuer-ID")
+    for m in CONTEXT_ID_RE.finditer(cleaned):
+        tok = m.group(1)
+        if sum(ch.isdigit() for ch in tok) >= 3 and not VAULT_WORD_RE.search(tok):
+            found.append("passport or national ID number")
+            break
+    return found
+
+
+def check_raw_secrets_text(rel, text, violations):
+    if rel.startswith(("_tools/", "_templates/", "_archive/", "tests/", "reports/", "research_notes/")):
+        return
+    for kind in scan_raw_secrets(text):
+        violations.append((
+            "R-PRIV-03",
+            rel,
+            f"looks like a raw {kind}; refuse to store raw IDs/secrets in Seraph — keep it in your password manager and store only a vault-ref pointer",
+        ))
+FENCE = re.compile(r"(```[\s\S]*?```|~~~[\s\S]*?~~~)")
+INLINE_CODE = re.compile(r"`[^`\n]+`")
+PROMISE_RE = re.compile(
+    r"\b(?:i['’]ll|i\s+will|we['’]ll|we\s+will)\s+"
+    r"(?:(?:make\s+sure|be\s+sure)\s+to\s+)?"
+    r"(?:remind\s+you|send(?:\s+you)?\s+(?:a\s+)?reminders?|ping\s+you|notify\s+you|alert\s+you)\b",
+    re.I,
+)
+NEGATION_RE = re.compile(
+    r"\b(?:cannot|can['’]t|won['’]t|will\s+not|don['’]t|do\s+not|never|unable\s+to|no\s+reminders?)\b",
+    re.I,
+)
+
+VALID_TYPES = {"user", "person", "place", "doc", "plan", "step", "claim", "playbook", "tests"}
+VALID_STATUS = {
+    "plan": {"intake", "researching", "verifying", "planning", "active", "done"},
+    "step": {"todo", "done", "skipped"},
+    "claim": {"verified", "not checked", "disputed"},
+}
+PRIVATE_PREFIXES = (
+    "USER.md",
+    "life/",
+    "docs/",
+    "plans/",
+    "now.md",
+    "_archive/",
+    "reports/",
+    "research_notes/",
+    "commons/_meta/keep-out.txt",
+)
+REQUIRED_GITIGNORE = (
+    "USER.md",
+    "life/",
+    "docs/",
+    "plans/",
+    "now.md",
+    "commons/_meta/keep-out.txt",
+)
+MAX_STOP_RETRIES = 3
+RETRY_WINDOW_SECS = 120
+
+
+def unquote(value):
+    s = value.strip()
+    if len(s) >= 2 and s[0] == s[-1] and s[0] in "\"'":
+        return s[1:-1]
+    return s
+
+
+def strip_comment(value):
+    s = value.strip()
+    if s[:1] not in "\"'":
+        s = re.split(r"\s+#", s, maxsplit=1)[0].strip()
+    return s
+
+
+def parse_front(text):
+    m = FRONT.match(text)
+    if not m:
+        return None, text
+    data, key = {}, None
+    for line in m.group(1).splitlines():
+        item = re.match(r"\s+-\s+(.*)$", line)
+        if item and key:
+            data.setdefault(key, [])
+            if isinstance(data[key], list):
+                data[key].append(unquote(strip_comment(item.group(1))))
+            continue
+        kv = re.match(r"([A-Za-z0-9_-]+):\s*(.*)$", line)
+        if not kv:
+            continue
+        key, raw = kv.group(1), strip_comment(kv.group(2))
+        if raw.startswith("[") and raw.endswith("]"):
+            inner = raw[1:-1].strip()
+            data[key] = [unquote(v) for v in inner.split(",") if v.strip()] if inner else []
+        elif raw == "":
+            data[key] = ""
+        else:
+            data[key] = unquote(raw)
+    return data, text[m.end():]
+
+
+def as_list(val):
+    if isinstance(val, list):
+        return [str(x).strip() for x in val if str(x).strip()]
+    s = str(val or "").strip()
+    return [s] if s else []
+
+
+def rel_posix(path, root):
+    try:
+        return path.resolve().relative_to(root.resolve()).as_posix()
+    except ValueError:
+        return None
+
+
+def is_private_path(rel):
+    for prefix in PRIVATE_PREFIXES:
+        if prefix.endswith("/"):
+            if rel.startswith(prefix):
+                return True
+        elif rel == prefix:
+            return True
+    return False
+
+
+def is_generated_path(rel):
+    if rel in ("now.md", "plans/_index.md"):
+        return True
+    return bool(re.match(r"^commons/(?:claims|playbooks)/[^/]+/_index\.md$", rel))
+
+
+def expected_card_type(rel):
+    if rel.startswith("_templates/") or rel.startswith("_archive/"):
+        return None
+    if rel == "USER.md":
+        return "user"
+    if re.match(r"^life/people/[^/]+\.md$", rel):
+        return "person"
+    if re.match(r"^life/places/[^/]+\.md$", rel):
+        return "place"
+    if re.match(r"^docs/[^/]+\.md$", rel):
+        return "doc"
+    if re.match(r"^plans/[^/]+/CONTEXT\.md$", rel):
+        return "plan"
+    if re.match(r"^plans/[^/]+/05_guide/output/steps/[^/]+\.md$", rel):
+        return "step"
+    if re.match(r"^commons/claims/[^/]+/[^/]+\.md$", rel) and not rel.endswith("/_index.md"):
+        return "claim"
+    if re.match(r"^commons/playbooks/[^/]+/[^/]+\.md$", rel) and not rel.endswith("/_index.md"):
+        return "playbook"
+    return None
+
+
+def is_valid_iso_date(value):
+    if not re.match(r"^\d{4}-\d{2}-\d{2}$", value):
+        return False
+    try:
+        dt.date.fromisoformat(value)
+        return True
+    except ValueError:
+        return False
+
+
+def load_keep_out(code_root, data_root=None):
+    path = find_keep_out(code_root, data_root or code_root)
+    if not path:
+        return []
+    patterns = []
+    for raw in path.read_text(encoding="utf-8-sig", errors="replace").splitlines():
+        term = raw.strip()
+        if term and not term.startswith("#"):
+            patterns.append(re.compile(r"(?<!\w)" + re.escape(term) + r"(?!\w)", re.I))
+    return patterns
+
+
+def load_raw_source_keys(root):
+    raw_dir = root / "commons" / "sources" / "raw"
+    keys = {p.stem for p in raw_dir.glob("*") if p.is_file()} if raw_dir.is_dir() else set()
+    aliases = root / "commons" / "_meta" / "sources.txt"
+    if aliases.is_file():
+        for line in aliases.read_text(encoding="utf-8-sig", errors="replace").splitlines():
+            if "=" in line and not line.lstrip().startswith("#"):
+                keys.add(line.split("=", 1)[0].strip())
+    return keys
+
+
+def check_gitignore(root, violations):
+    gi = root / ".gitignore"
+    if not gi.is_file():
+        violations.append(("R-PRIV-01", ".gitignore", ".gitignore is missing; private paths must be ignored"))
+        return
+    lines = [
+        ln.strip()
+        for ln in gi.read_text(encoding="utf-8-sig", errors="replace").splitlines()
+        if ln.strip() and not ln.strip().startswith("#")
+    ]
+    allowlist_mode = any(ln in ("*", "/*") for ln in lines)
+    for req in REQUIRED_GITIGNORE:
+        if allowlist_mode:
+            unignored = f"!{req}" in lines or f"!/{req}" in lines
+            if unignored:
+                violations.append(("R-PRIV-01", ".gitignore", f"private path `{req}` is un-ignored"))
+        else:
+            variants = {req, f"/{req}", req.rstrip("/"), f"/{req.rstrip('/')}"}
+            if not any(v in lines for v in variants):
+                violations.append(("R-PRIV-01", ".gitignore", f"private path `{req}` is missing from .gitignore"))
+
+
+def check_git_privacy(root, violations, include_all_tracked=False):
+    if not (root / ".git").exists():
+        return
+    # Always block newly staged private files.
+    res = subprocess.run(
+        ["git", "-C", str(root), "diff", "--cached", "--name-only", "--diff-filter=A"],
+        capture_output=True, text=True, check=False,
+    )
+    if res.returncode == 0:
+        for rel in (ln.strip() for ln in res.stdout.splitlines() if ln.strip()):
+            if is_private_path(rel):
+                violations.append(("R-PRIV-01", rel, "private path is staged for commit; unstage with git reset"))
+    if include_all_tracked:
+        res2 = subprocess.run(
+            ["git", "-C", str(root), "ls-files"],
+            capture_output=True, text=True, check=False,
+        )
+        if res2.returncode == 0:
+            tracked = [ln.strip() for ln in res2.stdout.splitlines() if ln.strip() and is_private_path(ln.strip())]
+            if tracked:
+                sample = ", ".join(tracked[:5])
+                more = f" (+{len(tracked) - 5} more)" if len(tracked) > 5 else ""
+                violations.append((
+                    "R-PRIV-01",
+                    tracked[0],
+                    f"{len(tracked)} private path(s) tracked in git ({sample}{more}); clean before any public push",
+                ))
+
+
+def check_keep_out_file(path, rel, patterns, violations):
+    if not patterns or not path.is_file():
+        return
+    if not rel.startswith("commons/") or rel.startswith("commons/_meta/"):
+        return
+    text = path.read_text(encoding="utf-8-sig", errors="replace")
+    if any(p.search(text) for p in patterns):
+        violations.append(("R-PRIV-02", rel, "contains a phrase from commons/_meta/keep-out.txt"))
+
+
+def check_card(path, rel, root, violations, run_quotes_for_claim=False):
+    exp_type = expected_card_type(rel)
+    if not exp_type or not path.is_file():
+        return
+    text = path.read_text(encoding="utf-8-sig", errors="replace")
+    front, body = parse_front(text)
+    if front is None:
+        violations.append(("R-SCHEMA-01", rel, f"missing YAML frontmatter (expected type: {exp_type})"))
+        return
+
+    card_type = str(front.get("type", "")).strip()
+    if card_type not in VALID_TYPES or card_type != exp_type:
+        violations.append(("R-SCHEMA-01", rel, f"invalid type `{card_type or '(missing)'}` (expected `{exp_type}`)"))
+
+    if exp_type in VALID_STATUS:
+        st = str(front.get("status", "")).strip().lower()
+        if st not in VALID_STATUS[exp_type]:
+            allowed = ", ".join(sorted(VALID_STATUS[exp_type]))
+            violations.append(("R-SCHEMA-01", rel, f"invalid status `{st or '(missing)'}` (allowed: {allowed})"))
+
+    # R-SCHEMA-02: leftover template placeholders in frontmatter or H1
+    for k, v in front.items():
+        vals = v if isinstance(v, list) else [v]
+        for item in vals:
+            if isinstance(item, str) and PLACEHOLDER.search(item):
+                violations.append(("R-SCHEMA-02", rel, f"unreplaced template placeholder in `{k}:`"))
+                break
+    for line in body.splitlines():
+        s = line.strip()
+        if s.startswith("# "):
+            if PLACEHOLDER.search(s):
+                violations.append(("R-SCHEMA-02", rel, "unreplaced template placeholder in heading"))
+            break
+
+    # R-DATE-01: date fields
+    for field_name in ("due", "expires", "checked", "opened", "issued", "until"):
+        if field_name not in front:
+            continue
+        raw_val = str(front.get(field_name, "")).strip()
+        if not raw_val or PLACEHOLDER.search(raw_val):
+            continue
+        low = raw_val.lower()
+        if field_name in ("due", "expires", "until") and low == "none":
+            continue
+        if exp_type == "doc" and (
+            low in ("none", "unknown", "not given", "tbd")
+            or re.match(r"^\d{4}(?:-\d{2})?(?:\s*\([^)]+\))?$", raw_val)
+        ):
+            continue
+        if not is_valid_iso_date(raw_val):
+            violations.append(("R-DATE-01", rel, f"`{field_name}: {raw_val}` is not YYYY-MM-DD"))
+
+    # Optional step money fields
+    if exp_type == "step":
+        amount = str(front.get("amount", "")).strip()
+        currency = str(front.get("currency", "")).strip()
+        flow = str(front.get("flow", "")).strip().lower()
+        recurs = str(front.get("recurs", "")).strip().lower()
+        if amount and not PLACEHOLDER.search(amount):
+            try:
+                dec = Decimal(amount)
+                if dec < 0:
+                    violations.append(("R-SCHEMA-01", rel, f"`amount: {amount}` must be non-negative (use `flow: in|out`)"))
+            except InvalidOperation:
+                violations.append(("R-SCHEMA-01", rel, f"`amount: {amount}` is not a valid decimal"))
+            if not re.fullmatch(r"[A-Z]{3}", currency):
+                violations.append(("R-SCHEMA-01", rel, f"`currency: {currency or '(missing)'}` must be 3-letter ISO 4217 (e.g. EUR, USD)"))
+            if flow not in VALID_FLOWS:
+                violations.append(("R-SCHEMA-01", rel, f"`flow: {flow or '(missing)'}` must be `in` or `out`"))
+        if recurs and not PLACEHOLDER.search(recurs) and recurs not in VALID_RECURS:
+            violations.append(("R-SCHEMA-01", rel, f"`recurs: {recurs}` must be one of: {', '.join(sorted(VALID_RECURS))}"))
+
+    # Playbook completeness
+    if exp_type == "playbook":
+        for req in ("where", "triggers", "checked", "expires"):
+            if not as_list(front.get(req)):
+                violations.append(("R-SCHEMA-01", rel, f"playbook card is missing `{req}:`"))
+        for claim_rel in as_list(front.get("claims")):
+            if not PLACEHOLDER.search(claim_rel) and not (root / claim_rel).is_file():
+                violations.append(("R-LINKS-01", rel, f"playbook references missing claim `{claim_rel}`"))
+
+    # R-CLAIM-01 & R-CLAIM-02: claim completeness, raw source keys, and constraint ledger
+    if exp_type == "claim":
+        source_kind = str(front.get("source-kind", "")).strip().lower()
+        if source_kind and not PLACEHOLDER.search(source_kind) and source_kind not in VALID_SOURCE_KINDS:
+            allowed_kinds = ", ".join(sorted(VALID_SOURCE_KINDS))
+            violations.append(("R-SCHEMA-01", rel, f"invalid source-kind `{source_kind}` (allowed: {allowed_kinds})"))
+        for req in ("where", "sources", "checked", "expires"):
+            if not as_list(front.get(req)):
+                violations.append(("R-CLAIM-01", rel, f"claim card is missing `{req}:`"))
+        raw_keys = load_raw_source_keys(root)
+        for src_key in as_list(front.get("sources")):
+            if not PLACEHOLDER.search(src_key) and src_key not in raw_keys:
+                violations.append(("R-CLAIM-01", rel, f"source `{src_key}` not found in commons/sources/raw/"))
+        in_words, in_constraints, in_values = False, False, False
+        has_constraints = False
+        quote_count = 0
+        constraints = {}
+        for line in body.replace("“", '"').replace("”", '"').splitlines():
+            s = line.strip()
+            if s.startswith("#"):
+                in_words = bool(WORDS_HEADING.match(s))
+                in_constraints = bool(CONSTRAINTS_HEADING.match(s))
+                in_values = bool(VALUES_HEADING.match(s))
+                if in_constraints:
+                    has_constraints = True
+                continue
+            if in_words and re.match(r"^[-*]\s", s):
+                matches = list(QUOTE.finditer(s))
+                if matches:
+                    quote_count += len(matches)
+                    for m in matches:
+                        if m.group(2) not in raw_keys:
+                            violations.append(("R-CLAIM-01", rel, f"quoted source `{m.group(2)}` not in commons/sources/raw/"))
+            elif in_constraints and re.match(r"^[-*]\s", s):
+                cm = CONSTRAINT_ROW.match(s)
+                if cm:
+                    constraints[cm.group(1).lower()] = cm.group(2).strip()
+            elif in_values and re.match(r"^[-*]\s", s):
+                vm = VALUE_ROW.match(s)
+                if vm:
+                    vdate = vm.group(1).strip()
+                    if PLACEHOLDER.search(s):
+                        violations.append(("R-SCHEMA-02", rel, "unreplaced template placeholder in ## Values"))
+                    elif not is_valid_iso_date(vdate):
+                        violations.append(("R-DATE-01", rel, f"## Values entry `{vdate}` is not YYYY-MM-DD"))
+        if quote_count == 0:
+            violations.append(("R-CLAIM-01", rel, 'claim has no cited quote `"..." (key)` under ## In their words'))
+        claim_status = str(front.get("status", "")).strip().lower()
+        if has_constraints or claim_status in ("not checked", "disputed"):
+            check_constraint_ledger(rel, front, has_constraints, constraints, raw_keys, violations)
+        if run_quotes_for_claim:
+            run_quotes_check(root, violations, only_rel=rel.removeprefix("commons/"))
+
+
+def check_constraint_ledger(rel, front, has_constraints, constraints, raw_keys, violations):
+    if not has_constraints:
+        violations.append(("R-CLAIM-02", rel, "claim is missing `## Constraints` ledger"))
+        return
+    missing = [k for k in REQUIRED_CONSTRAINTS if k not in constraints]
+    if missing:
+        violations.append(("R-CLAIM-02", rel, f"`## Constraints` is missing row(s): {', '.join(missing)}"))
+    source_id = str(front.get("source-id", "")).strip()
+    for key in REQUIRED_CONSTRAINTS:
+        if key not in constraints:
+            continue
+        val = constraints[key]
+        if not val:
+            violations.append(("R-CLAIM-02", rel, f"constraint `{key}` is empty"))
+            continue
+        if PLACEHOLDER.search(val):
+            violations.append(("R-SCHEMA-02", rel, f"unreplaced template placeholder in constraint `{key}`"))
+            continue
+        low = val.lower()
+        if key == "quote-subject":
+            if not re.match(r"^yes\b", low):
+                violations.append((
+                    "R-CLAIM-02",
+                    rel,
+                    "constraint `quote-subject` must start with `yes` (expand quotes until each names its subject)",
+                ))
+            continue
+        is_none = bool(re.match(r"^(?:none|n/a)\b", low))
+        if is_none:
+            if key in NON_EMPTY_CONSTRAINTS:
+                violations.append(("R-CLAIM-02", rel, f"constraint `{key}` cannot be `none`"))
+            continue
+        matches = list(QUOTE.finditer(val))
+        if matches:
+            for m in matches:
+                if m.group(2) not in raw_keys:
+                    violations.append(("R-CLAIM-02", rel, f"constraint `{key}` cites unknown source `{m.group(2)}`"))
+            continue
+        if key == "scope" and source_id and not PLACEHOLDER.search(source_id):
+            cited_keys = re.findall(r"\(([A-Za-z0-9_.-]+)\)", val)
+            if any(ck in raw_keys for ck in cited_keys):
+                continue
+        violations.append((
+            "R-CLAIM-02",
+            rel,
+            f'constraint `{key}` has no supporting quote `"..." (key)`',
+        ))
+
+
+def run_quotes_check(root, violations, only_rel=None):
+    quotes_py = root / "_tools" / "quotes.py"
+    commons_dir = root / "commons"
+    if not quotes_py.is_file() or not commons_dir.is_dir():
+        return
+    res = subprocess.run(
+        [sys.executable, "-I", str(quotes_py), str(commons_dir)],
+        capture_output=True, text=True, check=False,
+    )
+    if res.returncode == 0:
+        return
+    in_problems = False
+    for line in res.stdout.splitlines():
+        if re.match(r"^\d+\s+problem\(s\):$", line.strip()):
+            in_problems = True
+            continue
+        if in_problems and line.startswith("  "):
+            msg = line.strip()
+            if only_rel and not msg.startswith(only_rel):
+                continue
+            rule = "R-PRIV-02" if "keep-out.txt" in msg else "R-CLAIM-01"
+            path_part = msg.split(":", 1)[0].split(" (", 1)[0].strip()
+            full_rel = f"commons/{path_part}" if not path_part.startswith("commons/") else path_part
+            violations.append((rule, full_rel, msg))
+
+
+def run_links_check(root, violations):
+    links_py = root / "_tools" / "links.py"
+    if not links_py.is_file():
+        return
+    res = subprocess.run(
+        [sys.executable, "-I", str(links_py), str(root), "--skip", "reports", "--skip", "research_notes"],
+        capture_output=True, text=True, check=False,
+    )
+    if res.returncode == 0:
+        return
+    for line in res.stdout.splitlines():
+        s = line.strip()
+        if not s or re.match(r"^\d+\s+files,\s+\d+\s+links", s):
+            continue
+        path_part = s.split(":", 1)[0].strip()
+        violations.append(("R-LINKS-01", path_part, f"broken link or input: {s}"))
+
+
+def check_first_line_pass(path):
+    if not path.is_file():
+        return False
+    for line in path.read_text(encoding="utf-8-sig", errors="replace").splitlines():
+        s = line.strip().lower()
+        if s:
+            return s == "pass" or s.startswith("pass ") or s.startswith("pass:")
+    return False
+
+
+def check_plan_statuses(root, violations):
+    plans_dir = root / "plans"
+    if not plans_dir.is_dir():
+        return
+    for ctx in sorted(plans_dir.glob("*/CONTEXT.md")):
+        plan_dir = ctx.parent
+        rel = rel_posix(ctx, root)
+        front, _ = parse_front(ctx.read_text(encoding="utf-8-sig", errors="replace"))
+        if not front:
+            continue
+        st = str(front.get("status", "")).strip().lower()
+        steps = [p for p in (plan_dir / "05_guide" / "output" / "steps").glob("*.md") if p.is_file()]
+        if steps and st not in ("active", "done"):
+            violations.append(("R-STATUS-01", rel, f"step cards exist in 05_guide/output/steps/ but plan status is `{st}` (expected `active` or `done`)"))
+            continue
+        if check_first_line_pass(plan_dir / "04_plan" / "output" / "check.md") and st in ("intake", "researching", "verifying", "planning"):
+            violations.append(("R-STATUS-01", rel, f"04_plan check passed but plan status is still `{st}` (expected `active`)"))
+            continue
+        if check_first_line_pass(plan_dir / "03_verify" / "output" / "check.md") and st in ("intake", "researching", "verifying"):
+            violations.append(("R-STATUS-01", rel, f"03_verify check passed but plan status is still `{st}` (expected `planning` or `active`)"))
+            continue
+        if check_first_line_pass(plan_dir / "02_research" / "output" / "check.md") and st in ("intake", "researching"):
+            violations.append(("R-STATUS-01", rel, f"02_research check passed but plan status is still `{st}` (expected `verifying`)"))
+
+
+def check_message_promises(message, violations):
+    if not message:
+        return
+    cleaned = INLINE_CODE.sub("", FENCE.sub("", message))
+    for sentence in re.split(r"(?<=[.!?])\s+|\n+", cleaned):
+        if PROMISE_RE.search(sentence) and not NEGATION_RE.search(sentence):
+            snippet = sentence.strip()[:100]
+            violations.append((
+                "R-VOICE-01",
+                "<reply>",
+                f'do not promise reminders Seraph cannot send ("{snippet}"); say steps are saved in now.md',
+            ))
+            return
+
+
+def iter_live_cards(code_root, data_root=None):
+    droot = data_root or code_root
+    candidates = []
+    if (droot / "USER.md").is_file():
+        candidates.append((droot / "USER.md", "USER.md"))
+    for pattern in (
+        "life/people/*.md",
+        "life/places/*.md",
+        "docs/*.md",
+        "plans/*/CONTEXT.md",
+        "plans/*/05_guide/output/steps/*.md",
+    ):
+        for p in sorted(droot.glob(pattern)):
+            if p.is_file() and p.name != "_index.md":
+                rel = rel_posix(p, droot)
+                if rel:
+                    candidates.append((p, rel))
+    for pattern in ("commons/claims/*/*.md", "commons/playbooks/*/*.md"):
+        for p in sorted(code_root.glob(pattern)):
+            if p.is_file() and p.name != "_index.md":
+                rel = rel_posix(p, code_root)
+                if rel:
+                    candidates.append((p, rel))
+    return candidates
+
+
+def resolve_file_rel(path, code_root, data_root):
+    rel = rel_posix(path, data_root)
+    if rel and (is_private_path(rel) or rel == "now.md" or rel == "plans/_index.md"):
+        return rel
+    rel_code = rel_posix(path, code_root)
+    return rel_code or rel
+
+
+def run_file_mode(code_root, target_path, data_root=None):
+    droot = data_root or code_root
+    violations = []
+    p = Path(target_path)
+    if not p.is_absolute():
+        p = (droot / p).resolve() if (droot / p).exists() else (code_root / p).resolve()
+    else:
+        p = p.resolve()
+    rel = resolve_file_rel(p, code_root, droot)
+    if not rel:
+        return violations, 0
+    if is_generated_path(rel):
+        violations.append(("R-GEN-01", rel, "never edit generated files by hand; update the card and run `python3 -I _tools/now.py`"))
+        return violations, 1
+    if rel == ".gitignore":
+        check_gitignore(code_root, violations)
+        return violations, 1
+    patterns = load_keep_out(code_root, droot)
+    check_keep_out_file(p, rel, patterns, violations)
+    if p.is_file() and p.suffix.lower() == ".md":
+        check_raw_secrets_text(rel, p.read_text(encoding="utf-8-sig", errors="replace"), violations)
+    check_card(p, rel, code_root, violations, run_quotes_for_claim=True)
+    return violations, 1
+
+
+def run_turn_mode(code_root, message="", data_root=None):
+    droot = data_root or code_root
+    violations = []
+    checked = 0
+    check_gitignore(code_root, violations)
+    check_git_privacy(code_root, violations, include_all_tracked=False)
+    patterns = load_keep_out(code_root, droot)
+    commons_dir = code_root / "commons"
+    if patterns and commons_dir.is_dir():
+        for f in sorted(commons_dir.rglob("*")):
+            if f.is_file():
+                rel = rel_posix(f, code_root)
+                if rel and not rel.startswith("commons/_meta/"):
+                    checked += 1
+                    check_keep_out_file(f, rel, patterns, violations)
+    for card, rel in iter_live_cards(code_root, droot):
+        checked += 1
+        check_raw_secrets_text(rel, card.read_text(encoding="utf-8-sig", errors="replace"), violations)
+        check_card(card, rel, code_root, violations, run_quotes_for_claim=False)
+    check_plan_statuses(droot, violations)
+    check_message_promises(message, violations)
+    return violations, checked
+
+
+def run_all_mode(code_root, release=False, data_root=None):
+    droot = data_root or code_root
+    violations, checked = run_turn_mode(code_root, message="", data_root=droot)
+    if release:
+        check_git_privacy(code_root, violations, include_all_tracked=True)
+    run_quotes_check(code_root, violations)
+    run_links_check(code_root, violations)
+    return violations, checked
+
+
+def dedupe(violations):
+    seen, out = set(), []
+    for item in violations:
+        if item not in seen:
+            seen.add(item)
+            out.append(item)
+    return out
+
+
+def loop_state_path(root, session_id):
+    key = hashlib.sha256(f"{root.resolve()}:{session_id}".encode("utf-8")).hexdigest()[:16]
+    return Path(tempfile.gettempdir()) / f"seraph-check-retries-{key}.json"
+
+
+def check_and_bump_retry(root, session_id, has_violations):
+    state_file = loop_state_path(root, session_id or "default")
+    now = time.time()
+    if not has_violations:
+        try:
+            state_file.unlink(missing_ok=True)
+        except OSError:
+            pass
+        return True  # ok to pass
+    count = 0
+    try:
+        data = json.loads(state_file.read_text(encoding="utf-8"))
+        if now - float(data.get("ts", 0)) <= RETRY_WINDOW_SECS:
+            count = int(data.get("count", 0))
+    except (OSError, ValueError, TypeError):
+        count = 0
+    if count >= MAX_STOP_RETRIES:
+        return False  # cap reached; stop blocking to prevent loop
+    try:
+        state_file.write_text(json.dumps({"count": count + 1, "ts": now}), encoding="utf-8")
+    except OSError:
+        pass
+    return True
+
+
+def extract_hook_file(payload):
+    for key in ("file_path", "path", "target_file", "Path", "TargetFile"):
+        if isinstance(payload.get(key), str) and payload[key]:
+            return payload[key]
+    containers = [payload.get(k) for k in ("tool_input", "toolArgs", "input", "args")]
+    tc = payload.get("toolCall")
+    if isinstance(tc, dict) and isinstance(tc.get("args"), dict):
+        containers.append(tc["args"])
+    for box in containers:
+        if isinstance(box, str):
+            try:
+                box = json.loads(box)
+            except ValueError:
+                box = None
+        if isinstance(box, dict):
+            for key in ("file_path", "path", "Path", "TargetFile", "filename"):
+                if isinstance(box.get(key), str) and box[key]:
+                    return box[key]
+    return None
+
+
+def extract_hook_message(payload):
+    for key in ("last_assistant_message", "prompt_response", "response", "assistant_message", "message"):
+        val = payload.get(key)
+        if isinstance(val, str) and val.strip():
+            return val
+    return ""
+
+
+def format_reason(violations):
+    lines = ["Seraph rule check failed:"]
+    for rule, path, msg in violations:
+        lines.append(f"- [{rule}] {path}: {msg}")
+    return "\n".join(lines)
+
+
+def extract_hook_proposed_text(payload):
+    chunks = []
+    containers = [payload]
+    for k in ("tool_input", "toolArgs", "input", "args"):
+        box = payload.get(k)
+        if isinstance(box, str):
+            try:
+                box = json.loads(box)
+            except ValueError:
+                box = None
+        if isinstance(box, dict):
+            containers.append(box)
+    tc = payload.get("toolCall")
+    if isinstance(tc, dict) and isinstance(tc.get("args"), dict):
+        containers.append(tc["args"])
+    for box in containers:
+        for key in ("Content", "content", "Replacement", "new_string", "replacement", "patch", "text"):
+            val = box.get(key)
+            if isinstance(val, str) and val:
+                chunks.append(val)
+        edits = box.get("Edits") or box.get("edits")
+        if isinstance(edits, list):
+            for ed in edits:
+                if isinstance(ed, dict):
+                    for key in ("Replacement", "replacement", "new_string"):
+                        val = ed.get(key)
+                        if isinstance(val, str) and val:
+                            chunks.append(val)
+    return "\n".join(chunks)
+
+
+def run_pre_tool_check(code_root, data_root, file_path, proposed_text):
+    violations = []
+    rel = None
+    if file_path:
+        p = Path(file_path)
+        p = p.resolve() if p.is_absolute() else (data_root / p).resolve()
+        rel = resolve_file_rel(p, code_root, data_root) or file_path
+        if is_generated_path(rel):
+            violations.append(("R-GEN-01", rel, "never edit generated files by hand; update the card and run `python3 -I _tools/now.py`"))
+    if proposed_text and rel:
+        check_raw_secrets_text(rel, proposed_text, violations)
+        if rel.startswith("commons/") and not rel.startswith("commons/_meta/"):
+            patterns = load_keep_out(code_root, data_root)
+            if any(pat.search(proposed_text) for pat in patterns):
+                violations.append(("R-PRIV-02", rel, "contains a phrase from commons/_meta/keep-out.txt"))
+    return violations
+
+
+def run_hook_mode(code_root, agent, data_root=None):
+    droot = data_root or code_root
+    raw = sys.stdin.read()
+    if not raw.strip():
+        if agent == "antigravity":
+            print("{}")
+        return 0
+    try:
+        payload = json.loads(raw)
+    except ValueError:
+        if agent == "antigravity":
+            print("{}")
+        return 0  # fail-open on non-JSON input
+    if not isinstance(payload, dict):
+        if agent == "antigravity":
+            print("{}")
+        return 0
+
+    event = str(
+        payload.get("hookEventName")
+        or payload.get("hook_event_name")
+        or payload.get("event")
+        or ""
+    ).lower()
+    file_path = extract_hook_file(payload)
+    is_pre = any(tok in event for tok in ("pretool", "beforetool"))
+    is_stop = (
+        any(tok in event for tok in ("stop", "afteragent", "agent_end"))
+        or (not is_pre and not file_path and bool(extract_hook_message(payload)))
+    )
+
+    if is_pre:
+        violations = dedupe(run_pre_tool_check(code_root, droot, file_path, extract_hook_proposed_text(payload)))
+        if not violations:
+            if agent == "antigravity":
+                print(json.dumps({"decision": "allow"}))
+            return 0
+        reason = format_reason(violations)
+        if agent in ("antigravity", "gemini"):
+            print(json.dumps({"decision": "deny", "reason": reason}, ensure_ascii=False))
+            return 0
+        print(reason, file=sys.stderr)
+        return 2
+
+    if is_stop:
+        if payload.get("stop_hook_active") or payload.get("continuationActive"):
+            if agent == "antigravity":
+                print("{}")
+            return 0
+        term_reason = str(payload.get("terminationReason") or "")
+        if agent == "antigravity" and term_reason and term_reason != "NO_TOOL_CALL":
+            print("{}")
+            return 0
+        session_id = str(
+            payload.get("session_id")
+            or payload.get("conversation_id")
+            or payload.get("conversationId")
+            or "default"
+        )
+        violations, _ = run_turn_mode(code_root, message=extract_hook_message(payload), data_root=droot)
+        violations = dedupe(violations)
+        if not violations:
+            check_and_bump_retry(code_root, session_id, has_violations=False)
+            if agent == "antigravity":
+                print("{}")
+            return 0
+        if not check_and_bump_retry(code_root, session_id, has_violations=True):
+            if agent == "antigravity":
+                print("{}")
+            else:
+                print("Seraph check retry limit reached; allowing stop.", file=sys.stderr)
+            return 0
+    elif file_path:
+        violations, _ = run_file_mode(code_root, file_path, data_root=droot)
+        violations = dedupe(violations)
+        if not violations:
+            if agent == "antigravity":
+                print("{}")
+            return 0
+    else:
+        if agent == "antigravity":
+            print("{}")
+        return 0
+
+    reason = format_reason(violations)
+    if agent == "antigravity":
+        if is_stop:
+            print(json.dumps({"decision": "continue", "reason": reason}, ensure_ascii=False))
+        else:
+            print(json.dumps({"overwriteResult": f"File updated, but {reason}"}, ensure_ascii=False))
+        return 0
+    if agent == "gemini":
+        print(json.dumps({"decision": "deny", "reason": reason}, ensure_ascii=False))
+        return 0
+    if agent == "cursor" and is_stop:
+        print(json.dumps({"followup_message": reason}, ensure_ascii=False))
+        return 0
+    print(reason, file=sys.stderr)
+    return 2
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Check Seraph workspace rules.")
+    parser.add_argument("--root", help="Seraph code root (defaults to parent of _tools/)")
+    parser.add_argument("--data-dir", help="Private data folder (overrides SERAPH_DATA_DIR / .seraph-data)")
+    parser.add_argument("--file", dest="file_path", help="Run fast per-file checks on one file")
+    parser.add_argument("--turn", action="store_true", help="Run end-of-turn checks across open plans and cards")
+    parser.add_argument("--all", dest="run_all", action="store_true", help="Run full workspace check (turn + quotes + links)")
+    parser.add_argument("--release", action="store_true", help="Include strict tracked-private-file git audit")
+    parser.add_argument("--message", default="", help="Assistant reply text to check with --turn")
+    parser.add_argument("--message-file", help="Path to a file holding assistant reply text for --turn")
+    parser.add_argument("--hook", action="store_true", help="Read agent hook JSON from stdin and emit agent-specific response")
+    parser.add_argument(
+        "--agent",
+        choices=("claude", "codex", "gemini", "antigravity", "cursor", "copilot", "opencode"),
+        default="claude",
+        help="Agent dialect when running with --hook",
+    )
+    parser.add_argument("--json", dest="as_json", action="store_true", help="Print JSON summary")
+    args = parser.parse_args()
+
+    code_root, data_root = resolve_roots(args.root, args.data_dir)
+
+    if args.hook:
+        sys.exit(run_hook_mode(code_root, args.agent, data_root=data_root))
+
+    message = args.message
+    if args.message_file:
+        message = Path(args.message_file).read_text(encoding="utf-8-sig", errors="replace")
+
+    if args.file_path:
+        violations, checked = run_file_mode(code_root, args.file_path, data_root=data_root)
+    elif args.turn:
+        violations, checked = run_turn_mode(code_root, message=message, data_root=data_root)
+    else:
+        violations, checked = run_all_mode(code_root, release=args.release, data_root=data_root)
+
+    violations = dedupe(violations)
+
+    if args.as_json:
+        payload = {
+            "ok": not violations,
+            "checked": checked,
+            "violations": [{"rule": r, "path": p, "message": m} for r, p, m in violations],
+        }
+        print(json.dumps(payload, indent=2, ensure_ascii=False))
+        sys.exit(1 if violations else 0)
+
+    if violations:
+        for rule, path, msg in violations:
+            print(f"[{rule}] {path}: {msg}")
+        print(f"fail: {len(violations)} violation(s) ({checked} file(s) checked)")
+        sys.exit(1)
+
+    print(f"ok: 0 violations ({checked} file(s) checked)")
+
+
+if __name__ == "__main__":
+    main()

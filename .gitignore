@@ -1,0 +1,40 @@
+# Allowlist .gitignore: everything is private/ignored by default unless explicitly public.
+/*
+
+# Public root files
+!/AGENTS.md
+!/CLAUDE.md
+!/GEMINI.md
+!/CONTEXT.md
+!/LICENSE
+!/README.md
+!/.gitignore
+!/.betterleaks.toml
+!/.mcp.json
+
+# Public factory, commons, doors, setup, and tests
+!/.agents/
+!/.claude/
+!/.codex/
+!/.gemini/
+!/.claude-plugin/
+!/_meta/
+!/_shared/
+!/_templates/
+!/_tools/
+!/commons/
+!/doors/
+!/setup/
+!/tests/
+
+# Private or generated files inside public folders (always ignored)
+.claude/settings.local.json
+.codex/*
+!.codex/hooks.json
+commons/_meta/keep-out.txt
+commons/claims/*/_index.md
+commons/playbooks/*/_index.md
+__pycache__/
+*.pyc
+*.swp
+.DS_Store

@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "seraph-doors"
+version = "2.0.0"
+description = "Optional Door 2 (stdio MCP server) and PDF extras for Seraph."
+requires-python = ">=3.11"
+license = { text = "MIT" }
+dependencies = []
+
+[project.optional-dependencies]
+pdf = [
+  "pypdf>=7.0,<8",
+]
+mcp = [
+  "mcp>=2.3,<3",
+]
+all = [
+  "pypdf>=7.0,<8",
+  "mcp>=2.3,<3",
+]
+
+[tool.setuptools]
+py-modules = ["mcp_server"]

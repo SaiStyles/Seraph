@@ -1,0 +1,9 @@
+{
+  "name": "seraph",
+  "version": "2.0.0",
+  "description": "Open-source life navigator: plain files you own, quote-verified official rules, community playbooks, and zero-secret privacy.",
+  "skills": [
+    ".agents/skills/seraph"
+  ],
+  "mcpServers": ".mcp.json"
+}
