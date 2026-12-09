@@ -36,6 +36,7 @@ PUBLIC_DIRS = (
     "_shared",
     "_templates",
     "_tools",
+    "assets",
     "commons",
     "doors",
     "setup",

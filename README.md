@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/seraph-banner.png" alt="Seraph" width="760">
+</p>
+
 # Seraph
 
 > **An AI model without a harness is an amnesiac guesser.**
