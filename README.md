@@ -7,7 +7,7 @@
 > **Your AI finally knows your life.**
 > Remembers your people and papers, watches your dates and money, and never guesses the rules.
 
-Seraph gives the AI agent you already use (Claude Code, Antigravity, Codex CLI, OpenCode) a memory for life outside your code: trips, moves, leases, jobs, a new baby, a parent in hospital, documents that quietly expire. Everything it learns lives in plain files on your own disk, so next week's chat starts where this one ended, in whichever agent you use.
+Seraph gives the AI agent you already use (Claude Code, Antigravity, Codex CLI, OpenCode) a memory for life outside your code: trips, moves, leases, jobs, a new baby, a parent in hospital, documents that quietly expire. Everything it learns lives in plain files in a hidden folder on your own disk (`~/.seraph`), so next week's chat starts where this one ended, in whichever agent you use.
 
 ---
 
@@ -65,7 +65,9 @@ git clone https://github.com/SaiStyles/Seraph.git
 cd Seraph
 ```
 
-Open it in your agent and say what is going on. The first time, Seraph asks a few questions about you and saves the answers in `~/.seraph`, a hidden folder that plugin updates and fresh clones never touch. To keep it somewhere else (an encrypted drive, say), set `SERAPH_DATA_DIR`.
+Then open your agent and say what is going on. The first time, Seraph asks a few questions about you.
+
+However you install it, your files are saved in `~/.seraph`, which updates and fresh clones never touch. To keep them somewhere else (an encrypted drive, say), set `SERAPH_DATA_DIR`. `python3 -I _tools/now.py --where` shows where they are.
 
 ---
 
