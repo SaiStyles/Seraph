@@ -81,7 +81,7 @@ When a plan depends on an official rule (a notice period, a visa limit, a regist
 
 ## Privacy: pointers, not numbers
 
-Passport numbers, IBANs, tax IDs and scans stay in your password manager. Cards hold only dates and pointers like `vault-ref: Bitwarden > Passport`, and letters are drafted with `[FILL: IBAN]` gaps. A hook (`_tools/check.py`) stops a cooperative agent from writing raw IDs into Seraph by accident, and stays quiet in your other repos. Your cards are plain files, so any backup tool you trust works. [SECURITY.md](SECURITY.md) says plainly what it does not protect against.
+Passport numbers, IBANs, tax IDs and scans stay in your password manager. Cards hold only dates and pointers like `vault-ref: Bitwarden > Passport`, and letters are drafted with `[FILL: IBAN]` gaps. `_tools/check.py` refuses any bank or card number on its way into the public library, nudges the agent if one lands in your private cards, and stays quiet in your other repos. Your cards are plain files, so any backup tool you trust works. [SECURITY.md](SECURITY.md) says plainly what it does not protect against.
 
 ---
 
