@@ -4,24 +4,47 @@
 
 # Seraph
 
-> **The verified-rules layer for personal AI agents.**
-> **Every official rule carries an exact quote, a source link, and the date it was checked. All your deadlines and money sit on one page.**
+> **Your AI finally knows your life.**
+> Remembers your people and papers, watches your dates and money, and never guesses the rules.
 
-Seraph plugs into the AI agent you already use for work (Claude Code, Antigravity, Codex CLI, OpenCode) for everything outside your code: rent increases, visas, leases, hospital stays, layoffs, and expiring documents. It is **not** a coding harness and stays silent in your software repos.
+Seraph turns the AI agent you already use (Claude Code, Antigravity, Codex CLI, OpenCode) into a companion for everything outside your code: trips, moves, leases, new jobs, a new baby, expiring documents. It keeps what it learns about your life in plain files on your own disk, so next week's chat starts where this one ended.
 
 ---
 
-## Install in one line
+## What it catches
 
-**Claude Code (plugin marketplace):**
+You tell your agent about a trip in March and, a week later, about moving flat the same month. Nobody asked it to compare them. Seraph does, every time it refreshes `now.md`:
+
+```text
+## Clashes to sort out
+
+- Your passport expires 2027-06-20, but Spring trip abroad needs it valid
+  until 2027-09-24 (6 months after it ends on 2027-03-24).
+- Move to the new flat (2027-03-01 to 2027-03-15) overlaps
+  Spring trip abroad (2027-03-10 to 2027-03-24): check they fit together.
+- Pay the moving company balance (Move to the new flat) is due 2027-03-12,
+  during Spring trip abroad (2027-03-10 to 2027-03-24).
+
+## Due in the next 30 days
+
+- 2026-12-31 Give notice on the old flat
+```
+
+That is real output from `_tools/now.py` on made-up plans. The six months come from the entry rule the trip plan was checked against, not from the model's memory. It also flags a plan that starts before the plan it depends on is done, and a document that runs out before or during a plan. Refreshing costs no model tokens, and the same dates can go to your calendar (`.ics`) or your phone (`ntfy`).
+
+---
+
+## Install
+
+**Claude Code:**
 
 ```text
 /plugin install seraph --marketplace SaiStyles/Seraph
 ```
 
-**Antigravity (native plugin):** clone this repo into `~/.gemini/config/plugins/seraph` (includes `plugin.json`, `mcp_config.json`, `hooks.json`, and `skills/seraph/SKILL.md`).
+**Antigravity:** clone this repo into `~/.gemini/config/plugins/seraph`.
 
-**Direct folder setup (any agent):**
+**Any agent, as a folder:**
 
 ```bash
 git clone https://github.com/SaiStyles/Seraph.git
@@ -29,49 +52,42 @@ cd Seraph
 export SERAPH_DATA_DIR=~/SeraphLife
 ```
 
-Open Seraph in your agent and tell it what you are dealing with. Private cards (`USER.md`, `life/`, `docs/`, `plans/`, `now.md`) stay in `SERAPH_DATA_DIR`, physically separated from this public repo.
+Open it in your agent and say what is going on. The first time, Seraph asks a few questions about you and saves the answers.
 
 ---
 
-## Example: landlord rent-increase letter in one turn
+## How it remembers
 
-You paste a German landlord's rent-increase notice received today. Instead of guessing or forcing 20 steps of ceremony, Seraph checks `commons/` first and answers immediately:
+- **Cards, not chat history.** People, places and documents each get one small Markdown file in `life/` and `docs/`. Every fact says where it came from and when, and lives in one card only.
+- **One folder per moment.** A trip or a move becomes a plan in `plans/`, worked from first questions to a checklist with due dates.
+- **`now.md` is the front page.** What is clashing, overdue, due soon, costing money or expiring, rebuilt by a script from the cards.
+- **Yours, on your disk.** Private folders live in `SERAPH_DATA_DIR`, apart from this public repo.
 
-- **Exact verified rule (`BGB § 558` & `§ 558b`, checked `2026-12-09`):** A landlord can request a rent increase only if rent has been unchanged for 15 months (notice sent no earlier than 12 months), and you have until the **end of the second month after receipt** to decide.
-- **Verbatim quote matched against the saved official page (`gesetze-im-internet.de`):**
-  > *"Der Vermieter kann die Zustimmung zu einer Erhöhung der Miete bis zur ortsüblichen Vergleichsmiete verlangen, wenn die Miete in dem Zeitpunkt, zu dem die Erhöhung eintreten soll, seit 15 Monaten unverändert ist."*
-- **Concrete deadline & cash flow saved to `now.md` and `.ics`:** `_tools/now.py` tracks the exact consent deadline, recurring rent (`paid:` per month, multi-currency `Decimal` totals), and expiring documents — with zero model tokens required to refresh or send advance `ntfy` reminders.
-- **Honest scope:** Every answer names the official link, checked date, anything still under `Not checked yet:`, and reminds you that Seraph is informational and **not legal, tax, or medical advice**.
+## Why you can trust the rules
 
----
+When a plan depends on an official rule (a notice period, a visa limit, a registration deadline), Seraph does not answer from memory. It looks for a claim in `commons/`, the shared library of rules, where each one carries the official link, the exact words quoted from the saved page, and the date it was checked. If there is no claim yet, it researches one the same way and tells you what it has not checked.
 
-## Why `commons/` stays trustworthy
-
-- **Tamper-checked verbatim quotes:** `_tools/fetch.py` saves official pages with `SHA256` and `Text-SHA256` headers. `_tools/quotes.py` and `_tools/check.py` recompute `Text-SHA256` on every run and enforce whole-word quote matching (catching dropped negations across EN, DE, PL, and FR).
-- **Verified in CI, not just by your local agent:** `.github/workflows/ci.yml` runs unit tests, quote/hash verification, link checks, and release privacy audits on every PR. `.github/workflows/verify-commons.yml` re-fetches live official URLs weekly and opens an issue if any source changes or expires.
-- **Browsable static rules site:** Run `python3 -I _tools/build_site.py` (or deploy via `.github/workflows/pages.yml`) to render every rule and playbook as a searchable, shareable HTML page.
-
----
+- `_tools/quotes.py` matches every quote word for word against the saved source, and the saved source against its hash.
+- On pull requests, CI re-fetches the official pages that changed and fails if a quote is no longer there. A weekly job re-fetches every source and opens an issue when a page drifts or a rule expires.
+- `python3 -I _tools/build_site.py` renders the library as a browsable site.
 
 ## Privacy: pointers, not numbers
 
-Seraph's core privacy boundary is simple: **raw secrets never belong in an AI workspace.** Keep passport numbers, IBANs, SSNs, tax IDs, payment cards, and scans in your password manager (Bitwarden, 1Password, KeePassXC) or OS-encrypted vault. Seraph stores only dates and pointers (`vault-ref: Bitwarden > Main Bank`) and drafts letters with `[FILL: IBAN — from your password manager]`.
-
-As a seatbelt for cooperative agents, `_tools/check.py` blocks accidental writes of raw personal IDs inside Seraph / `SERAPH_DATA_DIR` while staying quiet in unrelated coding repos. Read [SECURITY.md](SECURITY.md) for the honest threat model.
+Passport numbers, IBANs, tax IDs and scans stay in your password manager. Cards hold only dates and pointers like `vault-ref: Bitwarden > Passport`, and letters are drafted with `[FILL: IBAN]` gaps. A hook (`_tools/check.py`) stops a cooperative agent from writing raw IDs into Seraph by accident, and stays quiet in your other repos. [SECURITY.md](SECURITY.md) says plainly what it does not protect against.
 
 ---
 
 ## Go deeper
 
-- [ARCHITECTURE.md](ARCHITECTURE.md) — state machine, hooks, local stdio MCP (`uv run --no-project --with mcp`), `.ics` / `ntfy` reminders, `age` backups, and evals
-- [SECURITY.md](SECURITY.md) — honest threat model, prompt-injection posture, and SSRF protections
-- [CONTRIBUTING.md](CONTRIBUTING.md) — how to add verified rules, country-reviewer policy, and local test commands
-- [commons/SOURCES-NOTICE.md](commons/SOURCES-NOTICE.md) — official publisher attribution and copyright posture
+- [ARCHITECTURE.md](ARCHITECTURE.md): stages, hooks, the local MCP server, reminders, backups and evals
+- [SECURITY.md](SECURITY.md): threat model, prompt injection, what CI does and does not check
+- [CONTRIBUTING.md](CONTRIBUTING.md): adding a verified rule or a playbook, and running the tests
+- [commons/SOURCES-NOTICE.md](commons/SOURCES-NOTICE.md): attribution and copyright for official texts
 
 ## Why the name
 
-In Isaiah 6, a seraph touches Isaiah's lips with a live coal to burn away falsehood before a word is spoken, then steps back so he can answer freely. Seraph aims to do the same for life admin: verify the exact rule, guard what is private, and leave the decisions in your hands.
+In Isaiah 6, a seraph touches the prophet's lips with a live coal to burn away what is false, then steps back and leaves the answer to him. Seraph tries to do the same: get the facts right, keep what is private private, and leave the decisions to you.
 
 ---
 
-**Not legal, tax, or medical advice.** Rules in `commons/` are informational references tied to the official links and `checked:` dates shown on each card. **MIT License** (code, templates, and playbooks; third-party government texts remain governed by their publishers' terms in [commons/SOURCES-NOTICE.md](commons/SOURCES-NOTICE.md)). Built on [ICM](https://github.com/RinDig/icm-architect).
+**Not legal, tax or medical advice.** Rules in `commons/` are references tied to the official links and `checked:` dates on each card. **MIT License** for code, templates and playbooks; official texts stay under their publishers' terms ([commons/SOURCES-NOTICE.md](commons/SOURCES-NOTICE.md)). Built on [ICM](https://github.com/RinDig/icm-architect).
