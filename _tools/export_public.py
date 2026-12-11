@@ -22,6 +22,8 @@ PUBLIC_ROOT_FILES = (
     "CONTEXT.md",
     "LICENSE",
     "README.md",
+    "SECURITY.md",
+    "CONTRIBUTING.md",
     ".gitignore",
     ".betterleaks.toml",
     ".mcp.json",
