@@ -11,9 +11,9 @@ A search result summary is a lead, not a source.
 
 ## What goes where
 
-- Rules from rank 1 and 2 sources become claims in `commons/`, with the page saved in `commons/sources/raw/`. Set `source-kind:` (`statute`, `agency-guidance`, `official-guide`) and label `agency-guidance` as agency practice, since internal guidance binds the agency rather than courts. Use an ELI or dated official URI in `source-id:` where one exists.
+- Rules from rank 1 and 2 sources become claims in `commons/`, with the page saved in `commons/sources/raw/`. Label an agency's own guidance as agency practice: it binds the agency, not the courts.
 - A private source (the user's own policy, a letter or email from an authority to them) is quoted in the plan, never saved to `commons/`; for that case it outranks the authority's general page.
-- Opinions and comparisons from rank 3 (car reviews, hotel ratings) stay in the plan's `02_research/output/findings.md` as linked, dated notes. They are not saved to `commons/`: their pages are not ours to republish, and they are not rules.
+- Opinions and comparisons from rank 3 (car reviews, hotel ratings) stay in the plan's `02_rules/output/rules.md` as linked, dated notes. They are not saved to `commons/`: their pages are not ours to republish, and they are not rules.
 
 ## Keep the words
 

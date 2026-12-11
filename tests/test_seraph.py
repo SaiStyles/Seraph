@@ -46,6 +46,15 @@ def tearDownModule():
     _FAKE_HOME.cleanup()
 
 
+def copy_public(dst):
+    """A public-only copy of the code folder: no keep-out list, no generated indexes, no private files."""
+    skip = shutil.ignore_patterns("__pycache__", "keep-out.txt", "_index.md", ".seraph-data")
+    for name in ("_tools", "_shared", "_templates", "_meta", "commons", "doors", "setup"):
+        shutil.copytree(ROOT / name, dst / name, ignore=skip)
+    for name in ("AGENTS.md", "CONTEXT.md", ".gitignore"):
+        shutil.copy2(ROOT / name, dst / name)
+
+
 def fetched_raw(body, url="https://www.example.gov/page"):
     """A raw source shaped exactly like fetch.py's output, with a matching Text-SHA256."""
     import hashlib
@@ -199,16 +208,12 @@ class TestSandboxEndToEnd(unittest.TestCase):
         for p in (
             self.D / "life" / "people",
             self.D / "plans" / "p1" / "01_intake" / "output",
-            self.D / "plans" / "p1" / "05_guide" / "output" / "steps",
+            self.D / "plans" / "p1" / "03_steps" / "output",
             self.R,
             self.outside,
         ):
             p.mkdir(parents=True, exist_ok=True)
-        res = subprocess.run(
-            [sys.executable, "-I", str(ROOT / "_tools" / "export_public.py"), "--root", str(ROOT), "--out", str(self.S)],
-            capture_output=True, text=True, check=False,
-        )
-        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        copy_public(self.S)
 
     def tearDown(self):
         for p in Path(tempfile.gettempdir()).glob("seraph-check-retries-*.json"):
@@ -325,7 +330,7 @@ class TestSandboxEndToEnd(unittest.TestCase):
 
     def test_recurring_money_paid_validation_and_ics_exdate(self):
         (self.D / "plans" / "p1" / "CONTEXT.md").write_text("---\ntype: plan\ntitle: P1\nstatus: active\nopened: 2026-10-01\n---\n# P1\n", encoding="utf-8")
-        step = self.D / "plans" / "p1" / "05_guide" / "output" / "steps" / "rent.md"
+        step = self.D / "plans" / "p1" / "03_steps" / "output" / "rent.md"
         step.write_text("---\ntype: step\ndescription: Rent\nstatus: todo\ndue: 2026-11-01\nrecurs: monthly\npaid: [5 Dec]\namount: 1200\ncurrency: EUR\nflow: out\n---\n", encoding="utf-8")
         viols, _ = check.run_file_mode(self.S, str(step), data_root=self.D)
         self.assertTrue(any(r == "R-DATE-01" for r, _, _ in viols))
@@ -362,14 +367,14 @@ class TestClashes(unittest.TestCase):
     def plan(self, slug, title, status="active", starts="none", ends="none", months=0, uses=(), depends=(), steps=(),
              valid_from="ends"):
         folder = self.D / "plans" / slug
-        (folder / "05_guide" / "output" / "steps").mkdir(parents=True)
+        (folder / "03_steps" / "output").mkdir(parents=True)
         (folder / "CONTEXT.md").write_text(
             f'---\ntype: plan\ntitle: "{title}"\nstatus: {status}\nopened: 2026-12-01\nstarts: {starts}\nends: {ends}\n'
             f"docs-valid-months: {months}\ndocs-valid-from: {valid_from}\nuses: {json.dumps(list(uses))}\ndepends-on: {json.dumps(list(depends))}\n---\n# {title}\n",
             encoding="utf-8",
         )
         for name, desc, due, extra in steps:
-            (folder / "05_guide" / "output" / "steps" / f"{name}.md").write_text(
+            (folder / "03_steps" / "output" / f"{name}.md").write_text(
                 f'---\ntype: step\ndescription: "{desc}"\nstatus: todo\ndue: {due}\n{extra}---\n# {desc}\n', encoding="utf-8"
             )
 
@@ -424,7 +429,7 @@ class TestClashes(unittest.TestCase):
                          ("02-rent", "Rent", "2027-01-01", 'recurs: monthly\namount: "900"\ncurrency: EUR\nflow: out\n')])
         self.plan("2027-01-passport", "Renew passport", steps=[("01-collect", "Collect new passport", "2027-03-20", "")])
         clashes = self.run_now()
-        self.assertIn("[Hand back the keys](plans/2027-01-lease/05_guide/output/steps/01-handback.md) (End the lease) is due 2027-03-12, during [Spring trip]", clashes)
+        self.assertIn("[Hand back the keys](plans/2027-01-lease/03_steps/output/01-handback.md) (End the lease) is due 2027-03-12, during [Spring trip]", clashes)
         self.assertIn("overlaps", clashes)
         self.assertIn("starts 2027-03-01, but it waits on [Renew passport]", clashes)
         self.assertNotIn("[Rent]", clashes)  # recurring rent during a trip is normal, not a clash
@@ -536,3 +541,57 @@ class TestDataFolder(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestPipeline(unittest.TestCase):
+    """Three stages: 01_intake, 02_rules (research and verify), 03_steps (plan and guide)."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.D = Path(self.tmp.name)
+        self.plan = self.D / "plans" / "2027-01-move"
+        for stage in ("01_intake", "02_rules", "03_steps"):
+            (self.plan / stage / "output").mkdir(parents=True)
+        self.set_status("researching")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def set_status(self, st):
+        (self.plan / "CONTEXT.md").write_text(f'---\ntype: plan\ntitle: "Move"\nstatus: {st}\nopened: 2027-01-02\n---\n# Move\n', encoding="utf-8")
+
+    def status_violations(self):
+        viols = []
+        check.check_plan_statuses(self.D, viols)
+        return [v for v in viols if v[0] == "R-STATUS-01"]
+
+    def test_template_has_exactly_three_stages(self):
+        stages = sorted(p.name for p in (ROOT / "_templates" / "plan").iterdir() if p.is_dir())
+        self.assertEqual(stages, ["01_intake", "02_rules", "03_steps"])
+        self.assertNotIn("size:", (ROOT / "_templates" / "plan" / "CONTEXT.md").read_text(encoding="utf-8"))
+
+    def test_status_must_follow_the_rules_check_and_the_steps(self):
+        self.assertEqual(self.status_violations(), [])
+        (self.plan / "02_rules" / "output" / "check.md").write_text("pass\n", encoding="utf-8")
+        self.assertEqual(len(self.status_violations()), 1, "rules passed but still researching")
+        self.set_status("planning")
+        (self.plan / "03_steps" / "output" / "01-book-van.md").write_text("---\ntype: step\nstatus: todo\n---\n# x\n", encoding="utf-8")
+        self.assertEqual(self.status_violations(), [], "step cards are drafted while planning")
+        self.set_status("researching")
+        self.assertTrue(self.status_violations(), "step cards before the rules passed")
+
+    def test_mcp_gate_needs_rules_check_and_closed_steps(self):
+        eng = SeraphEngine(ROOT, self.D)
+        with self.assertRaises(SeraphSecurityError):
+            eng.advance_stage("2027-01-move", "planning")
+        (self.plan / "02_rules" / "output" / "check.md").write_text("pass\n", encoding="utf-8")
+        self.assertEqual(eng.advance_stage("2027-01-move", "planning")["status"], "planning")
+        with self.assertRaises(SeraphSecurityError):
+            eng.advance_stage("2027-01-move", "verifying")
+        step = self.plan / "03_steps" / "output" / "01-book-van.md"
+        step.write_text("---\ntype: step\nstatus: todo\n---\n# x\n", encoding="utf-8")
+        eng.advance_stage("2027-01-move", "active")
+        with self.assertRaises(SeraphSecurityError):
+            eng.advance_stage("2027-01-move", "done")
+        step.write_text("---\ntype: step\nstatus: done\n---\n# x\n", encoding="utf-8")
+        self.assertEqual(eng.advance_stage("2027-01-move", "done")["status"], "done")

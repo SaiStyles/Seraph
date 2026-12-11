@@ -38,9 +38,9 @@ That is real output from `_tools/now.py` on made-up plans. The six months come f
 
 **Remembers.** People, places and documents each get one small card. Every fact says where it came from and when, and lives in one card only. When a fact changes (you move, a child is born, you renew a passport), Seraph lists the plans that relied on the old one so nothing goes stale quietly.
 
-**Plans the big moments.** Each moment gets its own folder and goes through the same five steps: ask what matters, research the rules, verify every quote against the official page, turn it into a plan, then guide you through it one dated step at a time. Small things stay quick; risky ones (health, safety, travel somewhere remote) get extra care. When a deadline is urgent and the rule is already verified, you get the answer in one turn.
+**Plans the big moments.** Each moment gets its own folder and goes through three steps, each ending at a check: ask what matters; find the rules and prove every quote against the official page; then agree dated steps and walk through them one at a time. Risky moments (health, safety, travel somewhere remote) get extra care. When a deadline is urgent and the rule is already verified, you get the answer in one turn.
 
-**Watches.** `now.md` is your front page: clashes, overdue and upcoming deadlines, plans waiting to start, money going out in the next month (recurring rent and bills, tracked per payment, totalled per currency), documents about to expire, and facts due for a re-check. A plain script rebuilds it from your cards, so it costs no model tokens. It can feed your calendar (`.ics`), push reminders to your phone (`ntfy`), and run itself on a timer.
+**Watches.** `now.md` is your front page: clashes, overdue and upcoming deadlines, plans waiting to start, money going out in the next month (recurring rent and bills, tracked per payment, totalled per currency), documents about to expire, and facts due for a re-check. A plain script rebuilds it from your cards, so it costs no model tokens. It can feed your calendar (`.ics`) and push reminders to your phone (`ntfy`), and one cron line keeps it fresh.
 
 **Never guesses the rules.** Official rules come from `commons/`, a shared, open library where every claim carries the exact words from the official page, a link, and the date it was checked. It starts with 50 rules and four step-by-step playbooks (a rent increase, a parent's hospital stay and care, ending a lease and moving, a short trip abroad), and grows as people add their country.
 
@@ -81,13 +81,13 @@ When a plan depends on an official rule (a notice period, a visa limit, a regist
 
 ## Privacy: pointers, not numbers
 
-Passport numbers, IBANs, tax IDs and scans stay in your password manager. Cards hold only dates and pointers like `vault-ref: Bitwarden > Passport`, and letters are drafted with `[FILL: IBAN]` gaps. A hook (`_tools/check.py`) stops a cooperative agent from writing raw IDs into Seraph by accident, and stays quiet in your other repos. `_tools/backup.py` makes encrypted backups of your cards with `age`. [SECURITY.md](SECURITY.md) says plainly what it does not protect against.
+Passport numbers, IBANs, tax IDs and scans stay in your password manager. Cards hold only dates and pointers like `vault-ref: Bitwarden > Passport`, and letters are drafted with `[FILL: IBAN]` gaps. A hook (`_tools/check.py`) stops a cooperative agent from writing raw IDs into Seraph by accident, and stays quiet in your other repos. Your cards are plain files, so any backup tool you trust works. [SECURITY.md](SECURITY.md) says plainly what it does not protect against.
 
 ---
 
 ## Go deeper
 
-- [ARCHITECTURE.md](ARCHITECTURE.md): stages, hooks, the local MCP server, reminders, backups and evals
+- [AGENTS.md](AGENTS.md): how the workspace is laid out, the map every agent reads first
 - [SECURITY.md](SECURITY.md): threat model, prompt injection, what CI does and does not check
 - [CONTRIBUTING.md](CONTRIBUTING.md): adding a verified rule or a playbook, and running the tests
 - [commons/SOURCES-NOTICE.md](commons/SOURCES-NOTICE.md): attribution and copyright for official texts

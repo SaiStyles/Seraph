@@ -10,9 +10,9 @@ Every note is markdown with YAML frontmatter. `type:` is one of the types below;
 | `person` | `life/people/<slug>.md` | `_templates/person.md` | `relation` |
 | `place` | `life/places/<slug>.md` | `_templates/place.md` | - |
 | `doc` | `docs/<slug>.md` | `_templates/doc.md` | `kind`, `issued`, `expires`, `vault-ref`, `file-ref`, `used-by` |
-| `plan` | `plans/<yyyy-mm-slug>/CONTEXT.md` | `_templates/plan/CONTEXT.md` | `status`, `size`, `risk`, `where`, `opened`, `uses`, `depends-on`; optional `starts`, `ends`, `docs-valid-months`, `docs-valid-from` |
-| `step` | `plans/<slug>/05_guide/output/steps/NN-<slug>.md` | `_templates/step.md` | `status`, `due`, `blocked-by`, `claims`; optional money: `amount`, `currency`, `flow`, `recurs`, `until` |
-| `claim` | `commons/claims/<cc>/<authority>-<topic>.md` | `_templates/claim.md` | `where`, `status`, `checked`, `expires`, `sources`, `source-id`, `source-kind` |
+| `plan` | `plans/<yyyy-mm-slug>/CONTEXT.md` | `_templates/plan/CONTEXT.md` | `status`, `risk`, `where`, `opened`, `uses`, `depends-on`; optional `starts`, `ends`, `docs-valid-months`, `docs-valid-from` |
+| `step` | `plans/<slug>/03_steps/output/NN-<slug>.md` | `_templates/step.md` | `status`, `due`, `blocked-by`, `claims`; optional money: `amount`, `currency`, `flow`, `recurs`, `until`, `paid` |
+| `claim` | `commons/claims/<cc>/<authority>-<topic>.md` | `_templates/claim.md` | `where`, `status`, `checked`, `expires`, `sources` |
 | `playbook` | `commons/playbooks/<cc>/<moment-slug>.md` | `_templates/playbook.md` | `where`, `triggers`, `claims`, `checked`, `expires` |
 | `tests` | `tests/questions.md` | none | `status` |
 
@@ -22,7 +22,7 @@ Every note is markdown with YAML frontmatter. `type:` is one of the types below;
 - Money fields on steps (optional): `amount` as a decimal string (`"450.00"`, never a float), `currency` as 3-letter ISO 4217 (`EUR`, `USD`), `flow` as `in` or `out`, `recurs` as `none`, `weekly`, `monthly`, or `yearly`, and `until` as `YYYY-MM-DD` or `none`.
 - `where:` is a list of ISO 3166 country codes in capitals (`SE`, `DE`, `ID`); a rule with no country is `XX`. Folder names use the same code in lowercase (`commons/claims/se/`, `xx/`).
 - `status:` words, per type: [R-SCHEMA-01]
-  - plan: `intake`, `researching`, `verifying`, `planning`, `active`, `done`
+  - plan: `intake`, `researching`, `planning`, `active`, `done`
   - step: `todo`, `done`, `skipped`
   - claim: `verified`, `not checked`, `disputed`
 - `uses:`, `used-by:`, `owner:` and `claims:` hold paths from the workspace root (`docs/passport.md`, `commons/claims/se/polisen-passport.md`), so they read the same from any file.
@@ -42,4 +42,4 @@ A fact that can change keeps its history instead of being overwritten: one line 
 
 ## Citations
 
-A claim quotes its source as `"verbatim line" (key)`, where `key` is a file name in `commons/sources/raw/` without `.md`. `python3 -I _tools/quotes.py commons` fails any quote it cannot find word for word, and `check.py` fails any claim constraint row without a quote. [R-CLAIM-01, R-CLAIM-02]
+A claim quotes its source as `"verbatim line" (key)`, where `key` is a file name in `commons/sources/raw/` without `.md`. `python3 -I _tools/quotes.py commons` fails any quote it cannot find word for word, and `check.py` fails a claim with no cited quote or an unknown source. [R-CLAIM-01]

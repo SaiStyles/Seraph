@@ -28,13 +28,11 @@
   ______________________________________________________
   ______________________________________________________
 
-## 4. Offline Seraph Life Backup (`tar | age`)
-- Where `.tar.age` backups are stored:
-  ______________________________________________________
-- Backup recovery key / passphrase (2nd `age` recipient):
+## 4. Seraph backup
+- Where backups of the Seraph data folder are kept:
   ______________________________________________________
 - Last tested restore date: ____________________________
 
 ## Anti-lockout rules
 - Never store this sheet inside the vault or drive it unlocks.
-- Test restoring a backup every 6 months (`python3 -I _tools/backup.py --verify ...`).
+- Test restoring a backup every 6 months.
