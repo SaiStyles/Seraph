@@ -5,7 +5,7 @@ Usage:
     python3 -I _tools/check.py --file <path>
     python3 -I _tools/check.py --turn
     python3 -I _tools/check.py --all [--release]
-    python3 -I _tools/check.py --hook --agent claude|codex|gemini|antigravity
+    python3 -I _tools/check.py --hook --agent claude|antigravity
 
 Add --json for machine-readable output. Standard library only. Never prints keep-out phrases.
 """
@@ -54,10 +54,6 @@ IBAN_LENGTHS = {
     "TL": 23, "TN": 24, "TR": 26, "UA": 29, "VA": 22, "VG": 24, "XK": 20,
 }
 IBAN_RE = re.compile(r"(?<![A-Za-z0-9])([A-Za-z]{2}\d{2}(?:[\s./_-]*[A-Za-z0-9]){11,30})(?![A-Za-z0-9])")
-AADHAAR_CTX_RE = re.compile(
-    r"(?:\b(?:aadhaa?r|uidai|uid)\b|आधार)[^\n]*?([2-9]\d{3}[\s.-]*\d{4}[\s.-]*\d{4})(?![\dA-Za-z])",
-    re.I,
-)
 CARD_RE = re.compile(
     r"(?<![+\dA-Za-z])((?:4\d{3}|5[1-5]\d{2}|222[1-9]|22[3-9]\d|2[3-6]\d{2}|27[01]\d|2720|3[47]\d{2}|6011|65\d{2})(?:[\s./-]*\d){11,15})(?![\dA-Za-z])"
 )
@@ -65,16 +61,6 @@ CARD13_CTX_RE = re.compile(
     r"\b(?:card|visa|credit|debit|kreditkarte)\b[^\n]{0,40}?(4(?:[\s./-]*\d){12})(?![\dA-Za-z])",
     re.I,
 )
-SSN_CTX_RE = re.compile(
-    r"\b(?:ssn|social[ \t]+security(?:\s*(?:no|num|number|#))?)\b[^\n]*?"
-    r"(?!000|666|9\d\d)(\d{3})[\s.-]?(?!00)(\d{2})[\s.-]?(?!0000)(\d{4})(?![\dA-Za-z])",
-    re.I,
-)
-STEUER_ID_RE = re.compile(r"(?<![+\dA-Za-z])([1-9](?:[\s.-]?\d){10})(?![\dA-Za-z])")
-PAN_UPPER_RE = re.compile(r"\b([A-Z]{3}[PCHFATBLJG][A-Z]\d{4}[A-Z])\b")
-PAN_CTX_RE = re.compile(r"\bpan\b[^\n]{0,20}?\b([A-Za-z]{3}[PCHFATBLJGpchfatbljg][A-Za-z]\d{4}[A-Za-z])\b", re.I)
-PPSN_CTX_RE = re.compile(r"\b(?:ppsn?|personal[ \t]+public[ \t]+service)\b[^\n]{0,25}?\b(\d{7}[A-Za-z]{1,2})\b", re.I)
-PESEL_CTX_RE = re.compile(r"\bpesel\b[^\n]{0,20}?\b(\d{11})\b", re.I)
 PRIVKEY_RE = re.compile(
     r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----|"
     r"\b(?:AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{20,}|"
@@ -83,40 +69,6 @@ PRIVKEY_RE = re.compile(
     r"\b(?:aws_secret_access_key|aws[ \t]+secret(?:[ \t]+(?:access[ \t]+)?key)?)\b\s*[:=]\s*['\"]?[A-Za-z0-9/+=]{32,}['\"]?",
     re.I,
 )
-CONTEXT_ID_RE = re.compile(
-    r"\b(?:passport(?:[ \t]*(?:no|num|number|#))?|reisepass(?:nummer|[ \t-]*nr\.?)?|pass(?:nummer|[ \t-]*nr\.?)|"
-    r"ausweis(?:nummer|[ \t-]*nr\.?)|personalausweis(?:nummer|[ \t-]*nr\.?)?|"
-    r"numer[ \t]+paszportu|paszport|nr\.?[ \t]+dowodu[ \t]+osobistego|"
-    r"national[ \t]+id|steuer-?id|steuernummer|tax[ \t]+id)\b"
-    r"[^\n]{0,20}?(?::|=|#|\bno\.?|\bnr\.?|[ \t])[ \t]*([A-Z0-9][A-Z0-9-]{5,18})\b",
-    re.I,
-)
-VAULT_WORD_RE = re.compile(r"\b(?:bitwarden|1password|keepass|vault|cryptomator|none|unknown|pointer|example|sha256|sha512)\b|^\d{4}-\d{2}-\d{2}$", re.I)
-
-VERHOEFF_D = (
-    (0, 1, 2, 3, 4, 5, 6, 7, 8, 9),
-    (1, 2, 3, 4, 0, 6, 7, 8, 9, 5),
-    (2, 3, 4, 0, 1, 7, 8, 9, 5, 6),
-    (3, 4, 0, 1, 2, 8, 9, 5, 6, 7),
-    (4, 0, 1, 2, 3, 9, 5, 6, 7, 8),
-    (5, 9, 8, 7, 6, 0, 4, 3, 2, 1),
-    (6, 5, 9, 8, 7, 1, 0, 4, 3, 2),
-    (7, 6, 5, 9, 8, 2, 1, 0, 4, 3),
-    (8, 7, 6, 5, 9, 3, 2, 1, 0, 4),
-    (9, 8, 7, 6, 5, 4, 3, 2, 1, 0),
-)
-VERHOEFF_P = (
-    (0, 1, 2, 3, 4, 5, 6, 7, 8, 9),
-    (1, 5, 7, 6, 2, 8, 3, 0, 9, 4),
-    (5, 8, 0, 3, 7, 9, 6, 1, 4, 2),
-    (8, 9, 1, 6, 0, 4, 3, 5, 2, 7),
-    (9, 4, 5, 3, 1, 2, 6, 8, 7, 0),
-    (4, 2, 8, 6, 5, 7, 3, 9, 0, 1),
-    (2, 7, 9, 3, 8, 0, 6, 4, 1, 5),
-    (7, 0, 4, 6, 9, 1, 3, 2, 5, 8),
-)
-
-
 def valid_iban(raw):
     s = re.sub(r"[\s./_-]+", "", raw).upper()
     if not (15 <= len(s) <= 34) or not re.fullmatch(r"[A-Z]{2}\d{2}[A-Z0-9]+", s):
@@ -127,16 +79,6 @@ def valid_iban(raw):
     rearranged = s[4:] + s[:4]
     expanded = "".join(str(ord(c) - 55) if c.isalpha() else c for c in rearranged)
     return int(expanded) % 97 == 1
-
-
-def valid_verhoeff(raw):
-    digits = re.sub(r"[\s.-]+", "", raw)
-    if len(digits) != 12 or not digits.isdigit() or digits[0] in "01":
-        return False
-    c = 0
-    for i, ch in enumerate(reversed(digits)):
-        c = VERHOEFF_D[c][VERHOEFF_P[i % 8][int(ch)]]
-    return c == 0
 
 
 def valid_luhn(raw, allow_13=False):
@@ -165,36 +107,6 @@ def valid_luhn(raw, allow_13=False):
     return total % 10 == 0
 
 
-def valid_de_steuer_id(raw):
-    digits = re.sub(r"[\s.-]+", "", raw)
-    if len(digits) != 11 or not digits.isdigit() or digits[0] == "0":
-        return False
-    first10 = digits[:10]
-    counts = {}
-    for ch in first10:
-        counts[ch] = counts.get(ch, 0) + 1
-    freq = sorted(counts.values(), reverse=True)
-    if freq not in ([2, 1, 1, 1, 1, 1, 1, 1, 1], [3, 1, 1, 1, 1, 1, 1, 1]):
-        return False
-    product = 10
-    for ch in first10:
-        s = (int(ch) + product) % 10
-        if s == 0:
-            s = 10
-        product = (2 * s) % 11
-    check = (11 - product) % 10
-    return check == int(digits[10])
-
-
-def valid_pesel(raw):
-    digits = re.sub(r"[\s.-]+", "", raw)
-    if len(digits) != 11 or not digits.isdigit():
-        return False
-    weights = (1, 3, 7, 9, 1, 3, 7, 9, 1, 3)
-    s = sum(int(digits[i]) * weights[i] for i in range(10))
-    return (10 - (s % 10)) % 10 == int(digits[10])
-
-
 def scan_raw_secrets(text):
     """Return list of secret kinds found in text without ever returning the raw secret value."""
     if not text:
@@ -211,24 +123,12 @@ def scan_raw_secrets(text):
         valid_luhn(m.group(1), allow_13=True) for m in CARD13_CTX_RE.finditer(no_urls)
     ):
         found.append("payment card number")
-    if SSN_CTX_RE.search(no_urls):
-        found.append("US SSN")
-    if PAN_UPPER_RE.search(no_urls) or PAN_CTX_RE.search(no_urls):
-        found.append("Indian PAN")
-    if any(valid_verhoeff(m.group(1)) for m in AADHAAR_CTX_RE.finditer(no_urls)):
-        found.append("Aadhaar number")
-    if any(valid_de_steuer_id(m.group(1)) for m in STEUER_ID_RE.finditer(no_urls)):
-        found.append("German Steuer-ID")
-    if PPSN_CTX_RE.search(no_urls):
-        found.append("Irish PPSN")
-    if any(valid_pesel(m.group(1)) for m in PESEL_CTX_RE.finditer(no_urls)):
-        found.append("Polish PESEL")
-    for m in CONTEXT_ID_RE.finditer(no_urls):
-        tok = m.group(1)
-        if sum(ch.isdigit() for ch in tok) >= 3 and not VAULT_WORD_RE.search(tok):
-            found.append("passport or national ID number")
-            break
     return found
+
+
+def blocking(violations):
+    """Violations that stop a write or a turn; W- rules are warnings."""
+    return [v for v in violations if not v[0].startswith("W-")]
 
 
 def check_raw_secrets_text(rel, text, violations):
@@ -240,11 +140,11 @@ def check_raw_secrets_text(rel, text, violations):
     for kind in scan_raw_secrets(text):
         if is_fetched_raw and kind in ("IBAN", "payment card number"):
             continue
-        violations.append((
-            "R-PRIV-03",
-            rel,
-            f"looks like a raw {kind}; refuse to store raw IDs/secrets in Seraph — keep it in your password manager and store only a vault-ref pointer",
-        ))
+        if is_private_path(rel):
+            # The user's own disk: tell the agent, never block it. The chat already holds the number.
+            violations.append(("W-PRIV-03", rel, f"looks like a raw {kind}; move it to the password manager and keep only a vault-ref pointer"))
+        else:
+            violations.append(("R-PRIV-03", rel, f"looks like a raw {kind}; this file can be published, so it must never hold one"))
 VALID_TYPES = {"user", "person", "place", "doc", "plan", "step", "claim", "playbook", "tests"}
 VALID_STATUS = {
     "plan": {"intake", "researching", "planning", "active", "done"},
@@ -943,9 +843,6 @@ def check_and_bump_retry(root, session_id, has_violations, violations_hash=""):
     return True
 
 
-PATCH_TARGET_RE = re.compile(r"^\*\*\*\s+(?:(?:Add|Update)\s+File|Move\s+to):\s+(.+?)\s*$", re.M)
-
-
 def _as_text(val):
     if isinstance(val, str):
         return val
@@ -955,7 +852,7 @@ def _as_text(val):
 
 
 def extract_hook_files(payload):
-    """Return list of target file paths from tool input (including Codex apply_patch headers)."""
+    """Return list of target file paths from tool input."""
     files = []
     for key in ("file_path", "path", "target_file", "Path", "TargetFile"):
         if isinstance(payload.get(key), str) and payload[key]:
@@ -974,23 +871,12 @@ def extract_hook_files(payload):
             for key in ("file_path", "path", "Path", "TargetFile", "filename"):
                 if isinstance(box.get(key), str) and box[key]:
                     files.append(box[key])
-            for key in ("patch", "command", "input", "text"):
-                val = _as_text(box.get(key))
-                if val and "*** " in val:
-                    for m in PATCH_TARGET_RE.finditer(val):
-                        if m.group(1).strip():
-                            files.append(m.group(1).strip())
     seen, out = set(), []
     for f in files:
         if f not in seen:
             seen.add(f)
             out.append(f)
     return out
-
-
-def extract_hook_file(payload):
-    files = extract_hook_files(payload)
-    return files[0] if files else None
 
 
 def extract_hook_message(payload):
@@ -1024,11 +910,9 @@ def extract_hook_proposed_text(payload):
     if isinstance(tc, dict) and isinstance(tc.get("args"), dict):
         containers.append(tc["args"])
     for box in containers:
-        for key in ("Content", "content", "Replacement", "new_string", "replacement", "patch", "text", "command"):
+        for key in ("Content", "content", "Replacement", "new_string", "replacement", "text"):
             val = _as_text(box.get(key))
             if val:
-                if key == "command" and "*** " not in val:
-                    continue
                 chunks.append(val)
         edits = box.get("Edits") or box.get("edits")
         if isinstance(edits, list):
@@ -1168,13 +1052,13 @@ def _run_hook_mode_inner(code_root, agent, data_root=None):
     )
 
     if is_pre:
-        violations = dedupe(run_pre_tool_check(code_root, droot, file_paths, extract_hook_proposed_text(payload), hook_cwd=hook_cwd))
+        violations = blocking(dedupe(run_pre_tool_check(code_root, droot, file_paths, extract_hook_proposed_text(payload), hook_cwd=hook_cwd)))
         if not violations:
             if agent == "antigravity":
                 print(json.dumps({"decision": "allow"}))
             return 0
         reason = format_reason(violations)
-        if agent in ("antigravity", "gemini"):
+        if agent == "antigravity":
             print(json.dumps({"decision": "deny", "reason": reason}, ensure_ascii=False))
             return 0
         print(reason, file=sys.stderr)
@@ -1200,7 +1084,7 @@ def _run_hook_mode_inner(code_root, agent, data_root=None):
             or "default"
         )
         violations, _ = run_turn_mode(code_root, data_root=droot)
-        violations = dedupe(violations)
+        violations = blocking(dedupe(violations))
         if not violations:
             check_and_bump_retry(code_root, session_id, has_violations=False)
             if agent == "antigravity":
@@ -1248,9 +1132,6 @@ def _run_hook_mode_inner(code_root, agent, data_root=None):
         else:
             print(json.dumps({"overwriteResult": f"File updated, but {reason}"}, ensure_ascii=False))
         return 0
-    if agent == "gemini":
-        print(json.dumps({"decision": "deny", "reason": reason}, ensure_ascii=False))
-        return 0
     print(reason, file=sys.stderr)
     return 2
 
@@ -1276,7 +1157,7 @@ def main():
     parser.add_argument("--hook", action="store_true", help="Read agent hook JSON from stdin and emit agent-specific response")
     parser.add_argument(
         "--agent",
-        choices=("claude", "codex", "gemini", "antigravity"),
+        choices=("claude", "antigravity"),
         default="claude",
         help="Agent dialect when running with --hook",
     )
@@ -1296,23 +1177,24 @@ def main():
         violations, checked = run_all_mode(code_root, release=args.release, data_root=data_root)
 
     violations = dedupe(violations)
+    failing = blocking(violations)
 
     if args.as_json:
         payload = {
-            "ok": not violations,
+            "ok": not failing,
             "checked": checked,
             "violations": [{"rule": r, "path": p, "message": m} for r, p, m in violations],
         }
         print(json.dumps(payload, indent=2, ensure_ascii=False))
-        sys.exit(1 if violations else 0)
+        sys.exit(1 if failing else 0)
 
-    if violations:
-        for rule, path, msg in violations:
-            print(f"[{rule}] {path}: {msg}")
-        print(f"fail: {len(violations)} violation(s) ({checked} file(s) checked)")
+    for rule, path, msg in violations:
+        print(f"[{rule}] {path}: {msg}")
+    if failing:
+        print(f"fail: {len(failing)} violation(s) ({checked} file(s) checked)")
         sys.exit(1)
-
-    print(f"ok: 0 violations ({checked} file(s) checked)")
+    warned = len(violations) - len(failing)
+    print(f"ok: 0 violations{f', {warned} warning(s)' if warned else ''} ({checked} file(s) checked)")
 
 
 if __name__ == "__main__":

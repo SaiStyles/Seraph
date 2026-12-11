@@ -3,7 +3,7 @@
 
 Nine tools over the same files an agent edits by hand, with:
   - realpath containment (no symlink or prefix escapes), private cards in the data folder
-  - server-side refusal of raw IDs and secrets on write (R-PRIV-03)
+  - raw IBANs, card numbers and keys: a warning in private cards, refused anywhere public (R-PRIV-03)
   - stage gates: `advance_stage` refuses until the rules stage's check.md says pass
 
 Run:
@@ -150,14 +150,14 @@ class SeraphEngine:
             patterns = seraph_check.load_keep_out(self.code_root, self.data_root)
             if any(p.search(content) for p in patterns):
                 violations.append(("R-PRIV-02", rel_norm, "contains a phrase from keep-out.txt"))
-        if violations:
-            raise SeraphSecurityError("; ".join(f"[{r}] {m}" for r, _, m in violations))
+        if seraph_check.blocking(violations):
+            raise SeraphSecurityError("; ".join(f"[{r}] {m}" for r, _, m in seraph_check.blocking(violations)))
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(content, encoding="utf-8")
         post_viols, _ = seraph_check.run_file_mode(self.code_root, str(target), data_root=self.data_root)
         return {
             "written": rel_norm,
-            "ok": not post_viols,
+            "ok": not seraph_check.blocking(post_viols),
             "warnings": [{"rule": r, "path": p, "message": m} for r, p, m in post_viols],
         }
 
@@ -268,7 +268,7 @@ class SeraphEngine:
             violations, checked = seraph_check.run_turn_mode(self.code_root, data_root=self.data_root)
         violations = seraph_check.dedupe(violations)
         return {
-            "ok": not violations,
+            "ok": not seraph_check.blocking(violations),
             "checked": checked,
             "violations": [{"rule": r, "path": p, "message": m} for r, p, m in violations],
         }

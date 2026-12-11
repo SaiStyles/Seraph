@@ -19,8 +19,6 @@
 # Public factory, commons, doors, setup, and tests
 !/.agents/
 !/.claude/
-!/.codex/
-!/.gemini/
 !/.github/
 !/.claude-plugin/
 !/_meta/
@@ -37,8 +35,6 @@
 
 # Private or generated files inside public folders (always ignored)
 .claude/settings.local.json
-.codex/*
-!.codex/hooks.json
 commons/_meta/keep-out.txt
 commons/claims/*/_index.md
 commons/playbooks/*/_index.md

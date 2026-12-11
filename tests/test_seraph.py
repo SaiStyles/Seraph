@@ -77,20 +77,6 @@ class TestSecretScanner(unittest.TestCase):
             ("card 4111111111111111", "payment card number"),
             ("4111.1111.1111.1111", "payment card number"),
             ("4111/1111/1111/1111", "payment card number"),
-            ("SSN 123 45 6789", "US SSN"),
-            ("SSN: 123456789", "US SSN"),
-            ("SSN (from the card my mum keeps in the drawer): 123-45-6789", "US SSN"),
-            ("Aadhaar card number of my father is 2345 6789 0124", "Aadhaar number"),
-            ("UID 2345 6789 0124", "Aadhaar number"),
-            ("आधार 2345 6789 0124", "Aadhaar number"),
-            ("Steuer-ID 65 929 970 489", "German Steuer-ID"),
-            ("pan abcpe1234f", "Indian PAN"),
-            ("PPSN 1234567T", "Irish PPSN"),
-            ("PESEL 44051401359", "Polish PESEL"),
-            ("Reisepassnummer C01X00T47", "passport or national ID number"),
-            ("Pass Nr. C01X00T47", "passport or national ID number"),
-            ("numer paszportu EA1234567", "passport or national ID number"),
-            ("nr dowodu osobistego ABC123456", "passport or national ID number"),
             ("-----BEGIN PGP PRIVATE KEY BLOCK-----", "private key or API token"),
             ("sk_live_" + "1234567890abcdef12345678", "private key or API token"),
             ("github_pat_" + "1234567890abcdef12345678", "private key or API token"),
@@ -100,6 +86,22 @@ class TestSecretScanner(unittest.TestCase):
         for text, expected in cases:
             with self.subTest(text=text):
                 self.assertIn(expected, check.scan_raw_secrets(text))
+
+    def test_only_ibans_cards_and_keys_are_scanned(self):
+        # The pointers-not-numbers rule covers every ID; the scanner only catches the few obvious ones.
+        for text in ("SSN 123 45 6789", "Steuer-ID 65 929 970 489", "Reisepassnummer C01X00T47"):
+            with self.subTest(text=text):
+                self.assertEqual(check.scan_raw_secrets(text), [])
+
+    def test_private_cards_warn_public_files_block(self):
+        iban = "IBAN DE89 3704 0044 0532 0130 00"
+        for rel, rule in (("life/people/me.md", "W-PRIV-03"), ("docs/bank.md", "W-PRIV-03"),
+                          ("commons/claims/de/x.md", "R-PRIV-03"), ("README.md", "R-PRIV-03")):
+            with self.subTest(rel=rel):
+                violations = []
+                check.check_raw_secrets_text(rel, iban, violations)
+                self.assertEqual([v[0] for v in violations], [rule])
+                self.assertEqual(bool(check.blocking(violations)), rule.startswith("R-"))
 
     def test_false_positives_suppressed(self):
         clean_samples = [
@@ -300,24 +302,29 @@ class TestSandboxEndToEnd(unittest.TestCase):
         )
         self.assertEqual(json.loads(r_other.stdout).get("decision"), "allow")
 
-        # No-cwd payload inside D falls back to os.getcwd() and catches secrets
+        # No-cwd payload inside D falls back to os.getcwd(): a hand edit of generated now.md is refused,
+        # while a raw IBAN in a private card is let through before the write (it only warns afterwards)
         r_nocwd = self._run_hook(
-            {"hookEventName": "PreToolUse", "toolCall": {"args": {"path": "life/people/me.md", "content": "IBAN DE89370400440532013000"}}},
+            {"hookEventName": "PreToolUse", "toolCall": {"args": {"path": "now.md", "content": "edited by hand"}}},
             agent="antigravity",
             cwd=self.D,
         )
         self.assertEqual(json.loads(r_nocwd.stdout).get("decision"), "deny")
-
-        # Codex apply_patch *** Move to: caught (even as argv list)
-        r_move = self._run_hook(
-            {"hook_event_name": "PreToolUse", "cwd": str(self.D),
-             "tool_input": {"command": ["apply_patch", f"*** Update File: /tmp/x.md\n*** Move to: {self.D / 'life' / 'people' / 'me.md'}\n+IBAN DE89370400440532013000"]}},
-            agent="codex",
+        r_card = self._run_hook(
+            {"hookEventName": "PreToolUse", "toolCall": {"args": {"path": "life/people/me.md", "content": "IBAN DE89370400440532013000"}}},
+            agent="antigravity",
+            cwd=self.D,
         )
-        self.assertEqual(r_move.returncode, 2)
-        self.assertIn("R-PRIV-03", r_move.stderr)
+        self.assertEqual(json.loads(r_card.stdout).get("decision"), "allow")
+        r_public = self._run_hook(
+            {"hook_event_name": "PreToolUse", "cwd": str(self.S),
+             "tool_input": {"file_path": str(self.S / "commons" / "claims" / "de" / "x.md"), "content": "IBAN DE89370400440532013000"}},
+            agent="claude",
+        )
+        self.assertEqual(r_public.returncode, 2, "the public library refuses it before the write")
+        self.assertIn("R-PRIV-03", r_public.stderr)
 
-        # Subdir PostToolUse resolves against hook_cwd
+        # Subdir PostToolUse resolves against hook_cwd and tells the agent about the IBAN it just saved
         intake = self.D / "plans" / "p1" / "01_intake" / "output" / "intake.md"
         intake.write_text("IBAN DE89370400440532013000\n", encoding="utf-8")
         r_sub = self._run_hook(
@@ -325,7 +332,11 @@ class TestSandboxEndToEnd(unittest.TestCase):
             agent="claude",
         )
         self.assertEqual(r_sub.returncode, 2)
-        self.assertIn("R-PRIV-03", r_sub.stderr)
+        self.assertIn("W-PRIV-03", r_sub.stderr)
+
+        # ...and never holds up the end of the turn for it
+        r_stop = self._run_hook({"hook_event_name": "Stop", "cwd": str(self.D), "session_id": "warn-only"}, agent="claude")
+        self.assertEqual(r_stop.returncode, 0, r_stop.stderr)
         intake.unlink()
 
     def test_recurring_money_paid_validation_and_ics_exdate(self):
@@ -518,10 +529,12 @@ class TestDataFolder(unittest.TestCase):
         env = {"CLAUDE_PLUGIN_ROOT": str(self.code)}
         secret = "IBAN DE89370400440532013000"
         card = self.home_data / "life" / "people" / "me.md"
+        card.parent.mkdir(parents=True)
+        card.write_text(secret + "\n", encoding="utf-8")
         r = self.tool("check.py", "--hook", "--agent", "claude", env=env, cwd=self.project, stdin=json.dumps(
-            {"hook_event_name": "PreToolUse", "cwd": str(self.project), "tool_input": {"file_path": str(card), "content": secret}}))
+            {"hook_event_name": "PostToolUse", "cwd": str(self.project), "tool_input": {"file_path": str(card)}}))
         self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
-        self.assertIn("R-PRIV-03", r.stderr)
+        self.assertIn("W-PRIV-03", r.stderr)
         r = self.tool("check.py", "--hook", "--agent", "claude", env=env, cwd=self.project, stdin=json.dumps(
             {"hook_event_name": "PreToolUse", "cwd": str(self.project),
              "tool_input": {"file_path": str(self.project / "notes.md"), "content": secret}}))
