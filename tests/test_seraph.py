@@ -21,6 +21,15 @@ import quotes  # noqa: E402
 from mcp_server import SeraphEngine, SeraphSecurityError  # noqa: E402
 
 
+def fetched_raw(body, url="https://www.example.gov/page"):
+    """A raw source shaped exactly like fetch.py's output, with a matching Text-SHA256."""
+    import hashlib
+    return (
+        f"URL: {url}\nFinal URL: {url}\nFetched: 2026-12-10\nPublisher: Example\n"
+        f"SHA256: {'a' * 64}\nText-SHA256: {hashlib.sha256(body.encode('utf-8')).hexdigest()}\n\n{body}"
+    )
+
+
 class TestSecretScanner(unittest.TestCase):
     def test_unspaced_and_variant_ibans_and_cards_caught(self):
         cases = [
@@ -71,14 +80,47 @@ class TestSecretScanner(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(check.scan_raw_secrets(text), [])
 
-    def test_authority_iban_in_public_raw_source_allowed(self):
+    def test_authority_iban_in_fetched_raw_source_allowed(self):
         violations = []
         check.check_raw_secrets_text(
             "commons/sources/raw/bundeskasse-fee.md",
-            "Überweisen Sie die Gebühr an die Bundeskasse, IBAN DE89 3704 0044 0532 0130 00.",
+            fetched_raw("Überweisen Sie die Gebühr an die Bundeskasse, IBAN DE89 3704 0044 0532 0130 00.\n"),
             violations,
         )
         self.assertEqual(violations, [])
+
+    def test_iban_in_pasted_or_unhashed_raw_source_blocked(self):
+        # A pasted page may be the user's own letter, and commons/ is public: scan it like any card.
+        letter = "Dear tenant, please pay to my account IBAN DE89 3704 0044 0532 0130 00.\n"
+        for text in (
+            "Provenance: pasted-by-user\nURL: https://example.org/letter\n\n" + letter,
+            letter,
+            fetched_raw(letter).replace("Dear tenant", "Dear Tenant"),  # body edited after fetch
+        ):
+            with self.subTest(text=text[:40]):
+                violations = []
+                check.check_raw_secrets_text("commons/sources/raw/letter.md", text, violations)
+                self.assertTrue(any(r == "R-PRIV-03" for r, _, _ in violations))
+
+    def test_site_never_links_non_http_source_urls(self):
+        import build_site
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "commons" / "claims" / "de").mkdir(parents=True)
+            (root / "commons" / "sources" / "raw").mkdir(parents=True)
+            (root / "commons" / "sources" / "raw" / "evil.md").write_text(
+                "Provenance: pasted-by-user\nURL: javascript:alert(document.domain)\nPublisher: X\n\nSome text here.\n",
+                encoding="utf-8",
+            )
+            (root / "commons" / "claims" / "de" / "evil.md").write_text(
+                '---\ntype: claim\ndescription: "t"\nwhere: ["DE"]\nstatus: not checked\nchecked: "2026-12-09"\n'
+                'expires: "2027-06-09"\nsources: ["evil"]\n---\n\n# T\n\n## In their words\n- "Some text here." (evil)\n',
+                encoding="utf-8",
+            )
+            out = root / "_site"
+            build_site.build_site(root, out, "SaiStyles/Seraph")
+            html_text = "".join(p.read_text(encoding="utf-8") for p in out.rglob("*.html"))
+            self.assertNotIn("javascript:", html_text)
 
 
 class TestQuotesAndProvenance(unittest.TestCase):

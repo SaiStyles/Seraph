@@ -170,7 +170,8 @@ def build_site(root, out_dir, repo):
                 pub = sm.get("publisher", sk)
                 tsha = sm.get("text-sha256", "")
                 sha_tag = f" · <code>Text-SHA256 {html.escape(tsha[:12])}…</code>" if tsha else ""
-                if url:
+                # Only real web links become links: a pasted source could carry `javascript:` or `data:`.
+                if re.match(r"^https?://[^\s'\"<>]+$", url, re.I):
                     src_blocks.append(f"<li><a href='{html.escape(url)}' rel='noopener noreferrer'>{html.escape(pub or sk)}</a> (<code>{html.escape(sk)}</code>){sha_tag}</li>")
                 else:
                     src_blocks.append(f"<li><code>{html.escape(sk)}</code></li>")
