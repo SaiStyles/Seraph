@@ -26,8 +26,7 @@ if str(TOOLS_DIR) not in sys.path:
 from _paths import resolve_roots  # noqa: E402
 import check as seraph_check  # noqa: E402
 
-ALLOWED_PRIVATE_TOP = {"USER.md", "life", "docs", "plans", "now.md"}
-ALLOWED_PUBLIC_TOP = {"commons"}
+ALLOWED_PRIVATE_TOP = {"USER.md", "life", "docs", "plans", "rules", "now.md"}
 VALID_PLAN_STATUSES = ("intake", "researching", "planning", "active", "done")
 
 
@@ -48,15 +47,9 @@ class SeraphEngine:
         parts = [p for p in norm.split("/") if p]
         if not parts or any(p in (".", "..") for p in parts) or rel_path.startswith(("/", "~")):
             raise SeraphSecurityError(f"path must be workspace-relative without '..': {rel_path}")
-        top = parts[0]
-        if top in ALLOWED_PRIVATE_TOP:
-            base = self.data_root
-        elif top in ALLOWED_PUBLIC_TOP:
-            base = self.code_root
-            if len(parts) > 1 and parts[1] == "_meta":
-                raise SeraphSecurityError("access to commons/_meta/ is denied")
-        else:
+        if parts[0] not in ALLOWED_PRIVATE_TOP:
             raise SeraphSecurityError(f"path outside allowed Seraph folders: {rel_path}")
+        base = self.data_root
 
         base_real = Path(os.path.realpath(base))
         candidate = base / Path(*parts)
@@ -74,14 +67,8 @@ class SeraphEngine:
         rel_norm = "/".join(parts)
         resolved_parts_low = [p.lower() for p in resolved_rel.split("/") if p]
         req_parts_low = [p.lower() for p in parts]
-        if (len(req_parts_low) > 1 and req_parts_low[0] == "commons" and req_parts_low[1] == "_meta") or (
-            len(resolved_parts_low) > 1 and resolved_parts_low[0] == "commons" and resolved_parts_low[1] == "_meta"
-        ):
-            raise SeraphSecurityError("access to commons/_meta/ is denied")
         if write:
-            if (len(req_parts_low) >= 3 and req_parts_low[:3] == ["commons", "sources", "raw"]) or (
-                len(resolved_parts_low) >= 3 and resolved_parts_low[:3] == ["commons", "sources", "raw"]
-            ):
+            if req_parts_low[:3] == ["rules", "sources", "raw"] or resolved_parts_low[:3] == ["rules", "sources", "raw"]:
                 raise SeraphSecurityError("raw sources must be fetched via fetch_source, not write_card")
             if seraph_check.is_generated_path(rel_norm.lower()) or seraph_check.is_generated_path(resolved_rel.lower()):
                 raise SeraphSecurityError(f"[R-GEN-01] cannot write generated file `{resolved_rel}`; run seraph_now instead")
@@ -146,10 +133,6 @@ class SeraphEngine:
                 )
         violations = []
         seraph_check.check_raw_secrets_text(rel_norm, content, violations)
-        if rel_norm.startswith("commons/"):
-            patterns = seraph_check.load_keep_out(self.code_root, self.data_root)
-            if any(p.search(content) for p in patterns):
-                violations.append(("R-PRIV-02", rel_norm, "contains a phrase from keep-out.txt"))
         if seraph_check.blocking(violations):
             raise SeraphSecurityError("; ".join(f"[{r}] {m}" for r, _, m in seraph_check.blocking(violations)))
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -161,39 +144,37 @@ class SeraphEngine:
             "warnings": [{"rule": r, "path": p, "message": m} for r, p, m in post_viols],
         }
 
-    def search_commons(self, query, country=""):
+    def search_rules(self, query, country=""):
         q = query.strip().lower()
         cc = country.strip().lower()
         if cc and not re.fullmatch(r"[a-z]{2}", cc):
             raise SeraphSecurityError(f"invalid country code `{country}` (expected 2-letter ISO code like `de` or `ie`)")
         hits = []
-        for kind in ("playbooks", "claims"):
-            base = self.code_root / "commons" / kind
-            if not base.is_dir():
+        base = self.data_root / "rules"
+        if not base.is_dir():
+            return hits
+        base_real = Path(os.path.realpath(base))
+        dirs = [base / cc] if cc else sorted(d for d in base.iterdir() if d.is_dir() and d.name != "sources")
+        for d in dirs:
+            if not d.is_dir():
                 continue
-            base_real = Path(os.path.realpath(base))
-            dirs = [base / cc] if cc else sorted(d for d in base.iterdir() if d.is_dir())
-            for d in dirs:
-                if not d.is_dir():
+            for md in sorted(d.glob("*.md")):
+                if md.name == "_index.md":
                     continue
-                for md in sorted(d.glob("*.md")):
-                    if md.name == "_index.md":
-                        continue
-                    try:
-                        Path(os.path.realpath(md)).relative_to(base_real)
-                    except ValueError:
-                        continue
-                    text = md.read_text(encoding="utf-8-sig", errors="replace")
-                    if not q or q in text.lower() or q in md.stem.lower():
-                        front, _ = seraph_check.parse_front(text)
-                        front = front or {}
-                        hits.append({
-                            "kind": kind[:-1],
-                            "path": md.relative_to(self.code_root).as_posix(),
-                            "description": str(front.get("description") or md.stem),
-                            "status": str(front.get("status") or ""),
-                            "expires": str(front.get("expires") or ""),
-                        })
+                try:
+                    Path(os.path.realpath(md)).relative_to(base_real)
+                except ValueError:
+                    continue
+                text = md.read_text(encoding="utf-8-sig", errors="replace")
+                if not q or q in text.lower() or q in md.stem.lower():
+                    front, _ = seraph_check.parse_front(text)
+                    front = front or {}
+                    hits.append({
+                        "path": md.relative_to(self.data_root).as_posix(),
+                        "description": str(front.get("description") or md.stem),
+                        "status": str(front.get("status") or ""),
+                        "expires": str(front.get("expires") or ""),
+                    })
         return hits
 
     def advance_stage(self, plan_slug, new_status):
@@ -242,20 +223,20 @@ class SeraphEngine:
             raise SeraphSecurityError("URL must start with http:// or https://")
         cmd = [
             sys.executable, "-I", str(self.code_root / "_tools" / "fetch.py"),
-            str(url), str(key), str(publisher or ""), "--root", str(self.code_root),
+            str(url), str(key), str(publisher or ""), "--data-dir", str(self.data_root),
         ]
         if main_only:
             cmd.append("--main")
         res = subprocess.run(cmd, capture_output=True, text=True, check=False)
         if res.returncode != 0:
             return {"ok": False, "error": res.stderr.strip() or res.stdout.strip() or "fetch failed"}
-        raw_rel = f"commons/sources/raw/{key}.md"
+        raw_rel = f"rules/sources/raw/{key}.md"
         return {"ok": True, "path": raw_rel, "summary": res.stdout.strip()}
 
     def verify_quotes(self):
         cmd = [
             sys.executable, "-I", str(self.code_root / "_tools" / "quotes.py"),
-            str(self.code_root / "commons"),
+            str(self.data_root / "rules"),
         ]
         res = subprocess.run(cmd, capture_output=True, text=True, check=False)
         output = (res.stdout + ("\n" + res.stderr if res.stderr else "")).strip()
@@ -297,7 +278,7 @@ def run_mcp_stdio(engine):
 
     @mcp.tool()
     def seraph_read_card(rel_path: str) -> str:
-        """Read a Seraph card by workspace-relative path (USER.md, life/, docs/, plans/, commons/)."""
+        """Read a Seraph card by data-folder path (USER.md, life/, docs/, plans/, rules/)."""
         return engine.read_card(rel_path)
 
     @mcp.tool()
@@ -306,9 +287,9 @@ def run_mcp_stdio(engine):
         return json.dumps(engine.write_card(rel_path, content), indent=2, ensure_ascii=False)
 
     @mcp.tool()
-    def seraph_search_commons(query: str = "", country: str = "") -> str:
-        """Search public verified playbooks and claims in commons/ by keyword and optional ISO country."""
-        return json.dumps(engine.search_commons(query=query, country=country), indent=2, ensure_ascii=False)
+    def seraph_search_rules(query: str = "", country: str = "") -> str:
+        """Search the user's saved rule cards in rules/ by keyword and optional ISO country."""
+        return json.dumps(engine.search_rules(query=query, country=country), indent=2, ensure_ascii=False)
 
     @mcp.tool()
     def seraph_advance_stage(plan_slug: str, new_status: str) -> str:
@@ -317,12 +298,12 @@ def run_mcp_stdio(engine):
 
     @mcp.tool()
     def seraph_fetch_source(url: str, key: str, publisher: str = "", main_only: bool = False) -> str:
-        """Fetch an official web page or born-digital PDF into commons/sources/raw/<key>.md (respects robots.txt)."""
+        """Fetch an official web page or born-digital PDF into rules/sources/raw/<key>.md (respects robots.txt)."""
         return json.dumps(engine.fetch_source(url=url, key=key, publisher=publisher, main_only=main_only), indent=2, ensure_ascii=False)
 
     @mcp.tool()
     def seraph_verify_quotes() -> str:
-        """Run _tools/quotes.py commons to prove every quoted sentence matches its saved raw source verbatim."""
+        """Run _tools/quotes.py on rules/ to prove every quoted sentence matches its saved raw source verbatim."""
         return json.dumps(engine.verify_quotes(), indent=2, ensure_ascii=False)
 
     @mcp.tool()
@@ -331,8 +312,8 @@ def run_mcp_stdio(engine):
         return json.dumps(engine.check(mode=mode), indent=2, ensure_ascii=False)
 
     @mcp.prompt()
-    def seraph_companion() -> str:
-        """Calm-companion system instructions for Seraph MCP clients."""
+    def seraph_instructions() -> str:
+        """Seraph's system instructions for MCP clients."""
         parts = []
         for rel in ("AGENTS.md", "_shared/voice.md", "_shared/privacy.md"):
             p = engine.code_root / rel

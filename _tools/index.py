@@ -3,7 +3,7 @@
 
     python3 -I _tools/index.py FOLDER [FOLDER ...]
 
-FOLDER is relative to the current folder or to the workspace root (the folder that holds _tools/);
+FOLDER is relative to the current folder, the private data folder, or the folder that holds _tools/;
 a folder that does not exist is skipped. A note is a .md file in the folder, or a subfolder with a
 CONTEXT.md (a record). Each line is  - [title](file) - description (status) . The title falls back
 to the first heading, then the file name; description and status appear when the frontmatter has
@@ -14,6 +14,9 @@ import re
 import sys
 import urllib.parse
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _paths import resolve_roots  # noqa: E402
 
 try:
     sys.stdout.reconfigure(encoding="utf-8")
@@ -49,9 +52,9 @@ def field(front, name):
 def main():
     if len(sys.argv) < 2:
         sys.exit(__doc__)
-    root = Path(__file__).resolve().parent.parent
+    code_root, data_root = resolve_roots()
     for arg in sys.argv[1:]:
-        folder = Path(arg) if Path(arg).is_dir() else root / arg
+        folder = next((p for p in (Path(arg), data_root / arg, code_root / arg) if p.is_dir()), Path(arg))
         if not folder.is_dir():
             print(f"skipped {arg}: no such folder")
             continue

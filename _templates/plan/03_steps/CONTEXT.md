@@ -12,7 +12,7 @@ One job: turn the verified rules into dated steps the user approves, then guide 
 - Reference (every run): `../../../_templates/step.md`
 - Reference (only the cards listed under `uses:` in `../CONTEXT.md`): those cards
 
-Do NOT load: `commons/sources/raw/`, other plans (their titles in `../../_index.md` are enough), cards not listed under `uses:`.
+Do NOT load: `rules/sources/raw/`, other plans (their titles in `../../_index.md` are enough), cards not listed under `uses:`.
 
 ## Process
 1. If `rules.md` is missing or its `check.md` is not `pass`, stop and say so.

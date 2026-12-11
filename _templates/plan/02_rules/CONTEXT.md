@@ -1,25 +1,25 @@
 # 02_rules - find, save and prove the rules
 
-One job: answer each question with a verified claim card in `commons/`, quoted word for word from the official page.
+One job: answer each question with a verified claim card in `rules/`, quoted word for word from the official page.
 
 ## Inputs
 - Working (this run): `../01_intake/output/questions.md`
 - Reference (every run): `../../../_shared/sources-policy.md`
 - Reference (every run): `../../../_templates/claim.md`
-- Reference (if it exists): `../../../commons/claims/<cc>/_index.md` for each country in the plan's `where:`, and `xx`; then only the claims in it that match a question
+- Reference (if it exists): `../../../rules/<cc>/_index.md` for each country in the plan's `where:`, and `xx`; then only the claims in it that match a question
 
-Do NOT load: `../01_intake/output/intake.md`, `life/`, `docs/`, `USER.md`, other plans, `commons/sources/raw/` (open a raw page only to copy a quote again). This stage reads the web; it must not hold the user's private facts.
+Do NOT load: `../01_intake/output/intake.md`, `life/`, `docs/`, `USER.md`, other plans, `rules/sources/raw/` (open a raw page only to copy a quote again). This stage reads the web; it must not hold the user's private facts.
 
 ## Process
 1. If `questions.md` is missing, stop and say so.
-2. Rebuild each country's index: `python3 -I _tools/index.py commons/claims/<cc>`. A claim that is `verified` and not past `expires:` answers its question: reuse it.
+2. Rebuild each country's index: `python3 -I _tools/index.py rules/<cc>`. A claim that is `verified` and not past `expires:` answers its question: reuse it.
 3. For the rest, nearest deadline first, search with general queries only and rank sources by `sources-policy.md`. Save every rank 1 or 2 page before quoting it: `python3 -I _tools/fetch.py <url> <key> "<publisher>"`, and check the final URL it prints.
-4. Copy `_templates/claim.md` to `commons/claims/<cc>/<authority>-<topic>.md` per rule (or update the card that exists): one general sentence, the whole supporting sentence under `## In their words` as `"verbatim sentence" (key)`, `checked:` today, `expires:` per Freshness, `status: not checked`.
-5. Run `python3 -I _tools/quotes.py commons` and `python3 -I _tools/check.py --turn`. Fix a failed quote by copying it again from the raw page, never by editing the raw page. Then run `python3 -I _tools/index.py commons/claims/<cc>` for each country you touched.
+4. Copy `_templates/claim.md` to `rules/<cc>/<authority>-<topic>.md` per rule (or update the card that exists): one general sentence, the whole supporting sentence under `## In their words` as `"verbatim sentence" (key)`, `checked:` today, `expires:` per Freshness, `status: not checked`.
+5. Run `python3 -I _tools/quotes.py` and `python3 -I _tools/check.py --turn`. Fix a failed quote by copying it again from the raw page, never by editing the raw page. Then run `python3 -I _tools/index.py rules/<cc>` for each country you touched.
 6. Write `output/rules.md`: one line per question with the claim cards that answer it; rank 3 notes under their question as dated links, marked as opinion; questions no source answered, listed as open.
 
 ## Outputs
-- claim cards and saved pages -> `../../../commons/`
+- claim cards and saved pages -> `../../../rules/`
 - `rules.md`, `check.md` -> `output/`
 
 ## Check
