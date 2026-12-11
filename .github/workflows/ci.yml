@@ -17,25 +17,7 @@ jobs:
           python-version: "3.12"
       - name: Run regression tests
         run: python3 -I -m unittest discover -s tests -v
-      - name: Verify quotes and Text-SHA256 provenance
-        run: python3 -I _tools/quotes.py commons
       - name: Check workspace links
         run: python3 -I _tools/links.py .
       - name: Run full release rule check
         run: python3 -I _tools/check.py --all --release
-      - name: Re-fetch changed sources from the live official pages
-        # A hash proves a file was not edited after it was saved, not that its text came from the URL.
-        # Re-fetching every source a pull request adds or changes catches text that was never on the page.
-        if: github.event_name == 'pull_request'
-        env:
-          BASE_REF: ${{ github.base_ref }}
-        run: |
-          keys=$(git diff --name-only --diff-filter=AM "origin/${BASE_REF}...HEAD" -- 'commons/sources/raw/*.md' \
-            | xargs -r -n1 basename | sed 's/\.md$//')
-          if [ -z "$keys" ]; then
-            echo "No raw sources changed."
-          else
-            python3 -I _tools/verify_commons_ci.py --refetch --allow-expired --keys $keys
-          fi
-      - name: Check commons freshness (expired rules are reported; the weekly job opens an issue)
-        run: python3 -I _tools/verify_commons_ci.py --allow-expired

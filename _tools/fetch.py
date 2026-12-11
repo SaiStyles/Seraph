@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Fetch an official web page or born-digital PDF and save its unedited text to commons/sources/raw/<key>.md.
+"""Fetch an official web page or born-digital PDF and save its unedited text to rules/sources/raw/<key>.md
+in the private data folder.
 
-    python3 -I _tools/fetch.py URL KEY ["PUBLISHER"] [--main] [--root DIR]
+    python3 -I _tools/fetch.py URL KEY ["PUBLISHER"] [--main] [--data-dir DIR]
 
 Agents' own web tools often return a summary, not the page, and a quote checked against a summary
 proves nothing. This saves what the page says, recording requested URL, final URL after redirects,
@@ -27,6 +28,9 @@ import urllib.parse
 import urllib.request
 import urllib.robotparser
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _paths import resolve_roots  # noqa: E402
 
 try:
     sys.stdout.reconfigure(encoding="utf-8")
@@ -202,13 +206,13 @@ def is_pdf(ctype, body, final_url):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Fetch an official web page or PDF into commons/sources/raw/<key>.md.")
+    ap = argparse.ArgumentParser(description="Fetch an official web page or PDF into rules/sources/raw/<key>.md in the data folder.")
     ap.add_argument("url", help="URL to fetch")
-    ap.add_argument("key", help="kebab-case citation key (saved as commons/sources/raw/<key>.md)")
+    ap.add_argument("key", help="kebab-case citation key (saved as rules/sources/raw/<key>.md)")
     ap.add_argument("publisher", nargs="?", default="", help="Publisher or authority name")
     ap.add_argument("--main", action="store_true", help="Prefer <main>/<article>/role=main when substantial")
     ap.add_argument("--force", action="store_true", help="Overwrite an existing raw source file")
-    ap.add_argument("--root", help="Workspace root (defaults to parent of _tools/)")
+    ap.add_argument("--data-dir", help="Private data folder (default: the one now.py --where prints)")
     args = ap.parse_args()
 
     url, key, publisher = args.url, args.key, args.publisher
@@ -219,8 +223,8 @@ def main():
     if url_err:
         sys.exit(f"refused URL: {url_err}")
 
-    root = Path(args.root).resolve() if args.root else Path(__file__).resolve().parent.parent
-    dest = root / "commons" / "sources" / "raw" / f"{key}.md"
+    root = resolve_roots(explicit_data=args.data_dir)[1]
+    dest = root / "rules" / "sources" / "raw" / f"{key}.md"
     if dest.exists() and not args.force:
         sys.exit(f"source already exists: {dest.relative_to(root)} (pass --force to overwrite)")
 

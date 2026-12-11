@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Check that every quoted line appears word for word in its raw source, and that nothing on the
-keep-out list appears outside the raw sources. Exit 1 on any problem; read the warnings too.
+"""Check that every quoted line appears word for word in its raw source. Exit 1 on any problem;
+read the warnings too.
 
 Copy to _tools/ in a bundle built from sources and run from anywhere:
     python3 -I _tools/quotes.py [ROOT] [--show-cuts]
-ROOT defaults to the folder that holds _tools/. Standard library only.
+ROOT defaults to rules/ in the private data folder (now.py --where prints it). Standard library only.
 
 A quote is  "verbatim line" (key position)  where
   key       names a file in sources/raw/ (its name without the extension, or a short name
@@ -16,8 +16,7 @@ it has lines that read  Page 1, Page 2 ... ; any other source is matched anywher
 is not checked. A cut inside a quote is written ... and each piece is checked in order.
 A timed quote is accepted within one paragraph of its cited position, since a line can straddle two.
 Every bullet under an "In their words" heading must be a cited quote, and a cut must not drop a
-negation. Keep-out phrases (_meta/keep-out.txt and keep-out.txt in the data folder, one per line, whole
-words, any case) fail anywhere outside sources/raw/ and _meta/, frontmatter included. --show-cuts lists what every cut drops.
+negation. --show-cuts lists what every cut drops.
 """
 import bisect
 import hashlib
@@ -36,7 +35,7 @@ except Exception:
 
 SKIP_DIRS = {"_meta", "_tools", "_templates", ".git"}
 NOT_NOTES = {"index.md", "_index.md", "log.md", "agents.md", "claude.md", "gemini.md", "context.md"}
-CARD_TYPE_RE = re.compile(r"\A---\s*\n(?:.*?\n)?type:\s*[\"']?(claim|playbook)[\"']?\s*(?:#.*)?\n.*?---", re.S | re.I)
+CARD_TYPE_RE = re.compile(r"\A---\s*\n(?:.*?\n)?type:\s*[\"']?(claim)[\"']?\s*(?:#.*)?\n.*?---", re.S | re.I)
 TIME = r"\d+(?::\d+)+"
 QUOTE = re.compile(r'"([^"\n]+?)"\s*\(([A-Za-z0-9_.-]+)(?:\s+([^)]*))?\)')
 ANY_QUOTE = re.compile(r'"([^"\n]+)"')
@@ -229,21 +228,6 @@ def body_of(text):
     return text
 
 
-def keep_out_patterns(root):
-    """Phrases from commons/_meta/keep-out.txt and from keep-out.txt in the private data folder."""
-    lines = []
-    for path in (root / "_meta" / "keep-out.txt", resolve_roots()[1] / "keep-out.txt"):
-        if path.is_file():
-            lines += [x.strip() for x in path.read_text(encoding="utf-8-sig").splitlines()]
-    pats = []
-    for p in lines:
-        if p and not p.startswith("#"):
-            parts = [re.escape(tok) for tok in re.split(r"[\s-]+", p) if tok]
-            if parts:
-                pats.append(re.compile(r"(?<!\w)" + r"[\s-]+".join(parts) + r"(?!\w)", re.I))
-    return pats
-
-
 def check_words_sections(rel, body, sources):
     """Every bullet under 'In their words' must be a cited quote."""
     inside = False
@@ -258,9 +242,8 @@ def check_words_sections(rel, body, sources):
 
 def main():
     args = [a for a in sys.argv[1:] if a != "--show-cuts"]
-    root = Path(args[0]).resolve() if args else Path(__file__).resolve().parent.parent
+    root = Path(args[0]).resolve() if args else resolve_roots()[1] / "rules"
     sources = load_sources(root)
-    keep_out = keep_out_patterns(root)
 
     files = sorted(
         f for f in root.rglob("*.md")
@@ -271,8 +254,6 @@ def main():
     for f in files:
         rel = f.relative_to(root).as_posix()
         text = f.read_text(encoding="utf-8-sig", errors="replace")
-        if any(p.search(text) for p in keep_out):  # every file, frontmatter included
-            problems.append(f"{rel}: contains a phrase from _meta/keep-out.txt")
         if f.name.lower() in NOT_NOTES and not CARD_TYPE_RE.match(text):
             continue
         notes += 1

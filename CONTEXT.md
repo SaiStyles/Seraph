@@ -16,6 +16,6 @@ A plan is a copy of `_templates/plan/` in `plans/<yyyy-mm-slug>/` (for example `
 - `02_rules` is complete when its `check.md` says `pass`; `03_steps` when the user approved the step cards in its `output/`. [R-STATUS-01]
 - Steps carry `status:` and `due:`; `now.md` is generated from them by `python3 -I _tools/now.py`.
 
-## The commons
+## Rules
 
-`commons/` is a shared shelf of verified rules: `02_rules` adds to it and every later plan reads it first. It is the one place a run writes outside its own plan, on purpose: a rule proved once is reused by every plan and every user.
+`rules/` in the data folder holds every rule the user's plans have proved. It starts empty: nothing ships pre-written. `02_rules` adds to it and every later plan reads it first. It is the one place a run writes outside its own plan, on purpose: a rule proved once is reused by every later plan, until it expires.

@@ -16,7 +16,7 @@
 !/mcp_config.json
 !/hooks.json
 
-# Public factory, commons, doors, setup, and tests
+# Public factory, doors, setup, and tests
 !/.agents/
 !/.claude/
 !/.github/
@@ -26,7 +26,6 @@
 !/_templates/
 !/_tools/
 !/assets/
-!/commons/
 !/doors/
 !/hooks/
 !/setup/
@@ -35,9 +34,6 @@
 
 # Private or generated files inside public folders (always ignored)
 .claude/settings.local.json
-commons/_meta/keep-out.txt
-commons/claims/*/_index.md
-commons/playbooks/*/_index.md
 __pycache__/
 *.pyc
 *.egg-info/

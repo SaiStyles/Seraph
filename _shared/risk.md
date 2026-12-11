@@ -4,9 +4,9 @@
 
 When something has just happened (an accident, a loss, a danger), the user's immediate duties and safety come before any research. Before intake, tell them the few things to do right now (stay safe, do not leave the scene, take photos, call the emergency number), marked once as "not checked". Then finish intake as soon as the user can answer, run the stages, and correct anything the rules stage does not confirm.
 
-## Fast path: a tight deadline and a verified rule already in `commons/`
+## Fast path: a tight deadline and a verified rule already in `rules/`
 
-When the user arrives with a time-sensitive deadline (a rent-increase notice, a tenancy deadline, an expiring visa) **and** a matching `status: verified` claim that has not expired is already in `commons/claims/`, do not stall behind intake:
+When the user arrives with a time-sensitive deadline (a rent-increase notice, a tenancy deadline, an expiring visa) **and** a matching `status: verified` claim that has not expired is already in `rules/`, do not stall behind intake:
 
 1. Answer in the first reply from that claim: the rule, the exact line from `## In their words`, the official link and `checked:` date, the concrete deadline, and a brief "not legal advice" note.
 2. Put anything not yet checked under one `Not checked yet:` line.

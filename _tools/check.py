@@ -7,7 +7,7 @@ Usage:
     python3 -I _tools/check.py --all [--release]
     python3 -I _tools/check.py --hook --agent claude|antigravity
 
-Add --json for machine-readable output. Standard library only. Never prints keep-out phrases.
+Add --json for machine-readable output. Standard library only.
 """
 import argparse
 import datetime as dt
@@ -23,7 +23,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _paths import find_keep_out, resolve_roots  # noqa: E402
+from _paths import resolve_roots  # noqa: E402
 
 try:
     sys.stdout.reconfigure(encoding="utf-8")
@@ -136,7 +136,7 @@ def check_raw_secrets_text(rel, text, violations):
         return
     # Official fee pages publish the authority's own IBAN, so a page fetch.py saved (URL plus a matching
     # Text-SHA256) may contain one. A pasted page may be the user's own letter: scan it like any card.
-    is_fetched_raw = rel.startswith("commons/sources/raw/") and raw_source_text_problem(text) is None
+    is_fetched_raw = rel.startswith("rules/sources/raw/") and raw_source_text_problem(text) is None
     for kind in scan_raw_secrets(text):
         if is_fetched_raw and kind in ("IBAN", "payment card number"):
             continue
@@ -145,7 +145,7 @@ def check_raw_secrets_text(rel, text, violations):
             violations.append(("W-PRIV-03", rel, f"looks like a raw {kind}; move it to the password manager and keep only a vault-ref pointer"))
         else:
             violations.append(("R-PRIV-03", rel, f"looks like a raw {kind}; this file can be published, so it must never hold one"))
-VALID_TYPES = {"user", "person", "place", "doc", "plan", "step", "claim", "playbook", "tests"}
+VALID_TYPES = {"user", "person", "place", "doc", "plan", "step", "claim", "tests"}
 VALID_STATUS = {
     "plan": {"intake", "researching", "planning", "active", "done"},
     "step": {"todo", "done", "skipped"},
@@ -156,19 +156,19 @@ PRIVATE_PREFIXES = (
     "life/",
     "docs/",
     "plans/",
+    "rules/",
     "now.md",
     "_archive/",
     "reports/",
     "research_notes/",
-    "commons/_meta/keep-out.txt",
 )
 REQUIRED_GITIGNORE = (
     "USER.md",
     "life/",
     "docs/",
     "plans/",
+    "rules/",
     "now.md",
-    "commons/_meta/keep-out.txt",
 )
 MAX_STOP_RETRIES = 3
 RETRY_WINDOW_SECS = 120
@@ -260,7 +260,7 @@ def is_generated_path(rel):
     low = str(rel or "").lower()
     if low in ("now.md", "plans/_index.md"):
         return True
-    return bool(re.match(r"^commons/(?:claims|playbooks)/[^/]+/_index\.md$", low))
+    return bool(re.match(r"^rules/[^/]+/_index\.md$", low))
 
 
 def expected_card_type(rel):
@@ -278,10 +278,8 @@ def expected_card_type(rel):
         return "plan"
     if re.match(r"^plans/[^/]+/03_steps/output/[^/]+\.md$", rel) and not rel.endswith(("/check.md", "/_index.md")):
         return "step"
-    if re.match(r"^commons/claims/[^/]+/[^/]+\.md$", rel) and not rel.endswith("/_index.md"):
+    if re.match(r"^rules/(?!sources/)[^/]+/[^/]+\.md$", rel) and not rel.endswith("/_index.md"):
         return "claim"
-    if re.match(r"^commons/playbooks/[^/]+/[^/]+\.md$", rel) and not rel.endswith("/_index.md"):
-        return "playbook"
     return None
 
 
@@ -295,31 +293,9 @@ def is_valid_iso_date(value):
         return False
 
 
-def load_keep_out(code_root, data_root=None):
-    path = find_keep_out(code_root, data_root or code_root)
-    if not path:
-        return []
-    patterns = []
-    for raw in path.read_text(encoding="utf-8-sig", errors="replace").splitlines():
-        term = raw.strip()
-        if term and not term.startswith("#"):
-            parts = [re.escape(p) for p in re.split(r"[\s-]+", term) if p]
-            if parts:
-                patterns.append(re.compile(r"(?<!\w)" + r"[\s-]+".join(parts) + r"(?!\w)", re.I))
-    return patterns
-
-
-def load_raw_source_files(root):
-    raw_dir = root / "commons" / "sources" / "raw"
-    files = {p.stem: p for p in sorted(raw_dir.glob("*")) if p.is_file() and p.name != ".gitkeep"} if raw_dir.is_dir() else {}
-    aliases = root / "commons" / "_meta" / "sources.txt"
-    if aliases.is_file():
-        for line in aliases.read_text(encoding="utf-8-sig", errors="replace").splitlines():
-            if "=" in line and not line.lstrip().startswith("#"):
-                k, name = (x.strip() for x in line.split("=", 1))
-                if (raw_dir / name).is_file():
-                    files[k] = raw_dir / name
-    return files
+def load_raw_source_files(data_root):
+    raw_dir = data_root / "rules" / "sources" / "raw"
+    return {p.stem: p for p in sorted(raw_dir.glob("*")) if p.is_file() and p.name != ".gitkeep"} if raw_dir.is_dir() else {}
 
 
 def check_raw_source_provenance(path):
@@ -368,10 +344,6 @@ def raw_source_text_problem(raw):
     if actual.lower() != tsha.lower():
         return "`Text-SHA256` does not match saved body text (file was modified after fetch)"
     return None
-
-
-def load_raw_source_keys(root):
-    return set(load_raw_source_files(root).keys())
 
 
 def check_gitignore(root, violations):
@@ -425,17 +397,7 @@ def check_git_privacy(root, violations, include_all_tracked=False):
                 ))
 
 
-def check_keep_out_file(path, rel, patterns, violations):
-    if not patterns or not path.is_file():
-        return
-    if not rel.startswith("commons/") or rel.startswith("commons/_meta/"):
-        return
-    text = path.read_text(encoding="utf-8-sig", errors="replace")
-    if any(p.search(text) for p in patterns):
-        violations.append(("R-PRIV-02", rel, "contains a phrase from commons/_meta/keep-out.txt"))
-
-
-def check_card(path, rel, root, violations, run_quotes_for_claim=False):
+def check_card(path, rel, code_root, data_root, violations, run_quotes_for_claim=False):
     exp_type = expected_card_type(rel)
     if not exp_type or not path.is_file():
         return
@@ -525,27 +487,18 @@ def check_card(path, rel, root, violations, run_quotes_for_claim=False):
             if not PLACEHOLDER.search(pd) and not is_valid_iso_date(pd):
                 violations.append(("R-DATE-01", rel, f"`paid:` entry `{pd}` is not YYYY-MM-DD"))
 
-    # Playbook completeness
-    if exp_type == "playbook":
-        for req in ("where", "triggers", "checked", "expires"):
-            if not as_list(front.get(req)):
-                violations.append(("R-SCHEMA-01", rel, f"playbook card is missing `{req}:`"))
-        for claim_rel in as_list(front.get("claims")):
-            if not PLACEHOLDER.search(claim_rel) and not (root / claim_rel).is_file():
-                violations.append(("R-LINKS-01", rel, f"playbook references missing claim `{claim_rel}`"))
-
     # R-CLAIM-01: claim completeness, raw source keys and cited quotes
     if exp_type == "claim":
         for req in ("where", "sources", "checked", "expires"):
             if not as_list(front.get(req)):
                 violations.append(("R-CLAIM-01", rel, f"claim card is missing `{req}:`"))
-        raw_files = load_raw_source_files(root)
+        raw_files = load_raw_source_files(data_root)
         raw_keys = set(raw_files.keys())
         claim_status = str(front.get("status", "")).strip().lower()
         for src_key in as_list(front.get("sources")):
             if not PLACEHOLDER.search(src_key):
                 if src_key not in raw_keys:
-                    violations.append(("R-CLAIM-01", rel, f"source `{src_key}` not found in commons/sources/raw/"))
+                    violations.append(("R-CLAIM-01", rel, f"source `{src_key}` not found in rules/sources/raw/"))
                 elif claim_status == "verified":
                     prov_err = check_raw_source_provenance(raw_files[src_key])
                     if prov_err:
@@ -562,20 +515,20 @@ def check_card(path, rel, root, violations, run_quotes_for_claim=False):
                 quote_count += len(matches)
                 for m in matches:
                     if m.group(2) not in raw_keys:
-                        violations.append(("R-CLAIM-01", rel, f"quoted source `{m.group(2)}` not in commons/sources/raw/"))
+                        violations.append(("R-CLAIM-01", rel, f"quoted source `{m.group(2)}` not in rules/sources/raw/"))
         if quote_count == 0:
             violations.append(("R-CLAIM-01", rel, 'claim has no cited quote `"..." (key)` under ## In their words'))
         if run_quotes_for_claim:
-            run_quotes_check(root, violations, only_rel=rel.removeprefix("commons/"))
+            run_quotes_check(code_root, data_root, violations, only_rel=rel.removeprefix("rules/"))
 
 
-def run_quotes_check(root, violations, only_rel=None):
-    quotes_py = root / "_tools" / "quotes.py"
-    commons_dir = root / "commons"
-    if not quotes_py.is_file() or not commons_dir.is_dir():
+def run_quotes_check(code_root, data_root, violations, only_rel=None):
+    quotes_py = code_root / "_tools" / "quotes.py"
+    rules_dir = data_root / "rules"
+    if not quotes_py.is_file() or not rules_dir.is_dir():
         return
     res = subprocess.run(
-        [sys.executable, "-I", str(quotes_py), str(commons_dir)],
+        [sys.executable, "-I", str(quotes_py), str(rules_dir)],
         capture_output=True, text=True, check=False,
     )
     if res.returncode == 0:
@@ -589,10 +542,8 @@ def run_quotes_check(root, violations, only_rel=None):
             msg = line.strip()
             if only_rel and not msg.startswith(only_rel):
                 continue
-            rule = "R-PRIV-02" if "keep-out.txt" in msg else "R-CLAIM-01"
             path_part = msg.split(":", 1)[0].split(" (", 1)[0].strip()
-            full_rel = f"commons/{path_part}" if not path_part.startswith("commons/") else path_part
-            violations.append((rule, full_rel, msg))
+            violations.append(("R-CLAIM-01", f"rules/{path_part}", msg))
 
 
 def run_links_check(root, violations):
@@ -657,16 +608,11 @@ def iter_live_cards(code_root, data_root=None):
         "docs/*.md",
         "plans/*/CONTEXT.md",
         "plans/*/03_steps/output/*.md",
+        "rules/*/*.md",
     ):
         for p in sorted(droot.glob(pattern)):
             if p.is_file() and p.name != "_index.md":
                 rel = rel_posix(p, droot)
-                if rel:
-                    candidates.append((p, rel))
-    for pattern in ("commons/claims/*/*.md", "commons/playbooks/*/*.md"):
-        for p in sorted(code_root.glob(pattern)):
-            if p.is_file() and p.name != "_index.md":
-                rel = rel_posix(p, code_root)
                 if rel:
                     candidates.append((p, rel))
     return candidates
@@ -689,7 +635,7 @@ def is_probably_text_file(path):
 
 
 def iter_secret_scan_files(code_root, data_root=None):
-    """Return every text file under private data folders plus commons/sources/raw/ for R-PRIV-03."""
+    """Return every text file under the private data folders, for the secret scan."""
     droot = data_root or code_root
     seen = set()
     files = []
@@ -697,7 +643,7 @@ def iter_secret_scan_files(code_root, data_root=None):
         p = (droot / "USER.md").resolve()
         seen.add(p)
         files.append((p, "USER.md"))
-    for top in ("life", "docs", "plans"):
+    for top in ("life", "docs", "plans", "rules"):
         base = droot / top
         if not base.is_dir():
             continue
@@ -708,18 +654,6 @@ def iter_secret_scan_files(code_root, data_root=None):
             if rp in seen or not is_probably_text_file(rp):
                 continue
             rel = rel_posix(rp, droot)
-            if rel:
-                seen.add(rp)
-                files.append((rp, rel))
-    raw_dir = code_root / "commons" / "sources" / "raw"
-    if raw_dir.is_dir():
-        for f in sorted(raw_dir.rglob("*")):
-            if not f.is_file() or f.name in (".gitkeep", ".DS_Store"):
-                continue
-            rp = f.resolve()
-            if rp in seen or not is_probably_text_file(rp):
-                continue
-            rel = rel_posix(rp, code_root)
             if rel:
                 seen.add(rp)
                 files.append((rp, rel))
@@ -743,11 +677,9 @@ def run_file_mode(code_root, target_path, data_root=None):
     if rel == ".gitignore":
         check_gitignore(code_root, violations)
         return violations, 1
-    patterns = load_keep_out(code_root, droot)
-    check_keep_out_file(p, rel, patterns, violations)
     if p.is_file() and is_probably_text_file(p):
         check_raw_secrets_text(rel, p.read_text(encoding="utf-8-sig", errors="replace"), violations)
-    check_card(p, rel, code_root, violations, run_quotes_for_claim=True)
+    check_card(p, rel, code_root, droot, violations, run_quotes_for_claim=True)
     return violations, 1
 
 
@@ -757,15 +689,6 @@ def run_turn_mode(code_root, data_root=None):
     checked = 0
     check_gitignore(code_root, violations)
     check_git_privacy(code_root, violations, include_all_tracked=False)
-    patterns = load_keep_out(code_root, droot)
-    commons_dir = code_root / "commons"
-    if patterns and commons_dir.is_dir():
-        for f in sorted(commons_dir.rglob("*")):
-            if f.is_file():
-                rel = rel_posix(f, code_root)
-                if rel and not rel.startswith("commons/_meta/"):
-                    checked += 1
-                    check_keep_out_file(f, rel, patterns, violations)
     scanned_paths = set()
     for card, rel in iter_live_cards(code_root, droot):
         checked += 1
@@ -776,7 +699,7 @@ def run_turn_mode(code_root, data_root=None):
             print(f"warning: could not read {rel}: {e}", file=sys.stderr)
             continue
         check_raw_secrets_text(rel, text, violations)
-        check_card(card, rel, code_root, violations, run_quotes_for_claim=False)
+        check_card(card, rel, code_root, droot, violations, run_quotes_for_claim=False)
     for f, rel in iter_secret_scan_files(code_root, droot):
         if f in scanned_paths:
             continue
@@ -796,7 +719,7 @@ def run_all_mode(code_root, release=False, data_root=None):
     violations, checked = run_turn_mode(code_root, data_root=droot)
     if release:
         check_git_privacy(code_root, violations, include_all_tracked=True)
-    run_quotes_check(code_root, violations)
+    run_quotes_check(code_root, droot, violations)
     run_links_check(code_root, violations)
     return violations, checked
 
@@ -1010,10 +933,6 @@ def run_pre_tool_check(code_root, data_root, file_paths, proposed_text, hook_cwd
             violations.append(("R-GEN-01", in_seraph_rel, "never edit generated files by hand; update the card and run `python3 -I _tools/now.py`"))
         if proposed_text:
             check_raw_secrets_text(in_seraph_rel, proposed_text, violations)
-            if in_seraph_rel.startswith("commons/") and not in_seraph_rel.startswith("commons/_meta/"):
-                patterns = load_keep_out(code_root, data_root)
-                if any(pat.search(proposed_text) for pat in patterns):
-                    violations.append(("R-PRIV-02", in_seraph_rel, "contains a phrase from commons/_meta/keep-out.txt"))
     return violations
 
 

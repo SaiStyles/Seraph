@@ -12,20 +12,19 @@ Every note is markdown with YAML frontmatter. `type:` is one of the types below;
 | `doc` | `docs/<slug>.md` | `_templates/doc.md` | `kind`, `issued`, `expires`, `vault-ref`, `file-ref`, `used-by` |
 | `plan` | `plans/<yyyy-mm-slug>/CONTEXT.md` | `_templates/plan/CONTEXT.md` | `status`, `risk`, `where`, `opened`, `uses`, `depends-on`; optional `starts`, `ends`, `docs-valid-months`, `docs-valid-from` |
 | `step` | `plans/<slug>/03_steps/output/NN-<slug>.md` | `_templates/step.md` | `status`, `due`, `blocked-by`, `claims`; optional money: `amount`, `currency`, `flow`, `recurs`, `until`, `paid` |
-| `claim` | `commons/claims/<cc>/<authority>-<topic>.md` | `_templates/claim.md` | `where`, `status`, `checked`, `expires`, `sources` |
-| `playbook` | `commons/playbooks/<cc>/<moment-slug>.md` | `_templates/playbook.md` | `where`, `triggers`, `claims`, `checked`, `expires` |
+| `claim` | `rules/<cc>/<authority>-<topic>.md` | `_templates/claim.md` | `where`, `status`, `checked`, `expires`, `sources` |
 | `tests` | `tests/questions.md` | none | `status` |
 
 ## Field rules
 
 - Dates are `YYYY-MM-DD`. `due:`, `expires:`, `until:`, `starts:` and `ends:` are what `_tools/now.py` reads; `starts:`/`ends:` may be `none`. [R-DATE-01]
 - Money fields on steps (optional): `amount` as a decimal string (`"450.00"`, never a float), `currency` as 3-letter ISO 4217 (`EUR`, `USD`), `flow` as `in` or `out`, `recurs` as `none`, `weekly`, `monthly`, or `yearly`, and `until` as `YYYY-MM-DD` or `none`.
-- `where:` is a list of ISO 3166 country codes in capitals (`SE`, `DE`, `ID`); a rule with no country is `XX`. Folder names use the same code in lowercase (`commons/claims/se/`, `xx/`).
+- `where:` is a list of ISO 3166 country codes in capitals (`SE`, `DE`, `ID`); a rule with no country is `XX`. Folder names use the same code in lowercase (`rules/se/`, `rules/xx/`).
 - `status:` words, per type: [R-SCHEMA-01]
   - plan: `intake`, `researching`, `planning`, `active`, `done`
   - step: `todo`, `done`, `skipped`
   - claim: `verified`, `not checked`, `disputed`
-- `uses:`, `used-by:`, `owner:` and `claims:` hold paths from the workspace root (`docs/passport.md`, `commons/claims/se/polisen-passport.md`), so they read the same from any file.
+- `uses:`, `used-by:`, `owner:` and `claims:` hold paths from the workspace root (`docs/passport.md`, `rules/se/polisen-passport.md`), so they read the same from any file.
 - `blocked-by:` holds step file names in the same `steps/` folder (`01-book-appointment.md`). `depends-on:` holds plan slugs.
 
 ## Facts carry where and when
@@ -36,10 +35,9 @@ A fact that can change keeps its history instead of being overwritten: one line 
 
 - Machine-facing files are kebab-case: `used-car-se.md`, `kid-1.md`.
 - Plans are `yyyy-mm-<slug>`, the month the plan opened.
-- Claims are `commons/claims/<cc>/<authority>-<topic>.md`, `<cc>` lowercase, for example `se/skatteverket-newborn-registration.md`.
-- Playbooks are `commons/playbooks/<cc>/<moment-slug>.md`, `<cc>` lowercase, for example `de/rent-increase.md`.
-- Raw sources are `commons/sources/raw/<key>.md`; the key is the citation key.
+- Claims are `rules/<cc>/<authority>-<topic>.md`, `<cc>` lowercase, for example `rules/se/skatteverket-newborn-registration.md`.
+- Saved pages are `rules/sources/raw/<key>.md`; the key is the citation key.
 
 ## Citations
 
-A claim quotes its source as `"verbatim line" (key)`, where `key` is a file name in `commons/sources/raw/` without `.md`. `python3 -I _tools/quotes.py commons` fails any quote it cannot find word for word, and `check.py` fails a claim with no cited quote or an unknown source. [R-CLAIM-01]
+A claim quotes its source as `"verbatim line" (key)`, where `key` is a file name in `rules/sources/raw/` without `.md`. `python3 -I _tools/quotes.py` fails any quote it cannot find word for word, and `check.py` fails a claim with no cited quote or an unknown source. [R-CLAIM-01]

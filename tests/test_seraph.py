@@ -47,9 +47,9 @@ def tearDownModule():
 
 
 def copy_public(dst):
-    """A public-only copy of the code folder: no keep-out list, no generated indexes, no private files."""
-    skip = shutil.ignore_patterns("__pycache__", "keep-out.txt", "_index.md", ".seraph-data")
-    for name in ("_tools", "_shared", "_templates", "_meta", "commons", "doors", "setup"):
+    """A public-only copy of the code folder: no generated indexes, no private files."""
+    skip = shutil.ignore_patterns("__pycache__", "_index.md", ".seraph-data")
+    for name in ("_tools", "_shared", "_templates", "_meta", "doors", "setup"):
         shutil.copytree(ROOT / name, dst / name, ignore=skip)
     for name in ("AGENTS.md", "CONTEXT.md", ".gitignore"):
         shutil.copy2(ROOT / name, dst / name)
@@ -62,6 +62,24 @@ def fetched_raw(body, url="https://www.example.gov/page"):
         f"URL: {url}\nFinal URL: {url}\nFetched: 2026-12-10\nPublisher: Example\n"
         f"SHA256: {'a' * 64}\nText-SHA256: {hashlib.sha256(body.encode('utf-8')).hexdigest()}\n\n{body}"
     )
+
+
+RULE_TEXT = "Die Miete muss seit 15 Monaten unverändert sein, bevor eine Erhöhung wirksam wird.\n"
+
+
+def write_rule(data, quote="Die Miete muss seit 15 Monaten unverändert sein", status="verified", key="gov-rent"):
+    """A saved page and one claim quoting it, in the data folder's rules/."""
+    raw = data / "rules" / "sources" / "raw" / f"{key}.md"
+    raw.parent.mkdir(parents=True, exist_ok=True)
+    raw.write_text(fetched_raw(RULE_TEXT), encoding="utf-8")
+    claim = data / "rules" / "de" / f"{key}-claim.md"
+    claim.parent.mkdir(parents=True, exist_ok=True)
+    claim.write_text(
+        f'---\ntype: claim\ndescription: "Rent must be unchanged for 15 months"\nwhere: ["DE"]\nstatus: {status}\n'
+        f'checked: "2026-12-09"\nexpires: "2027-06-09"\nsources: ["{key}"]\n---\n\n# Rent\n\n## In their words\n- "{quote}" ({key})\n',
+        encoding="utf-8",
+    )
+    return raw, claim
 
 
 class TestSecretScanner(unittest.TestCase):
@@ -96,7 +114,7 @@ class TestSecretScanner(unittest.TestCase):
     def test_private_cards_warn_public_files_block(self):
         iban = "IBAN DE89 3704 0044 0532 0130 00"
         for rel, rule in (("life/people/me.md", "W-PRIV-03"), ("docs/bank.md", "W-PRIV-03"),
-                          ("commons/claims/de/x.md", "R-PRIV-03"), ("README.md", "R-PRIV-03")):
+                          ("rules/de/x.md", "W-PRIV-03"), ("README.md", "R-PRIV-03"), ("_shared/voice.md", "R-PRIV-03")):
             with self.subTest(rel=rel):
                 violations = []
                 check.check_raw_secrets_text(rel, iban, violations)
@@ -119,14 +137,14 @@ class TestSecretScanner(unittest.TestCase):
     def test_authority_iban_in_fetched_raw_source_allowed(self):
         violations = []
         check.check_raw_secrets_text(
-            "commons/sources/raw/bundeskasse-fee.md",
+            "rules/sources/raw/bundeskasse-fee.md",
             fetched_raw("Überweisen Sie die Gebühr an die Bundeskasse, IBAN DE89 3704 0044 0532 0130 00.\n"),
             violations,
         )
         self.assertEqual(violations, [])
 
-    def test_iban_in_pasted_or_unhashed_raw_source_blocked(self):
-        # A pasted page may be the user's own letter, and commons/ is public: scan it like any card.
+    def test_iban_in_pasted_or_unhashed_raw_source_warns(self):
+        # A pasted page may be the user's own letter: it lives in the private folder, so warn like any card.
         letter = "Dear tenant, please pay to my account IBAN DE89 3704 0044 0532 0130 00.\n"
         for text in (
             "Provenance: pasted-by-user\nURL: https://example.org/letter\n\n" + letter,
@@ -135,29 +153,8 @@ class TestSecretScanner(unittest.TestCase):
         ):
             with self.subTest(text=text[:40]):
                 violations = []
-                check.check_raw_secrets_text("commons/sources/raw/letter.md", text, violations)
-                self.assertTrue(any(r == "R-PRIV-03" for r, _, _ in violations))
-
-    def test_site_never_links_non_http_source_urls(self):
-        import build_site
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            (root / "commons" / "claims" / "de").mkdir(parents=True)
-            (root / "commons" / "sources" / "raw").mkdir(parents=True)
-            (root / "commons" / "sources" / "raw" / "evil.md").write_text(
-                "Provenance: pasted-by-user\nURL: javascript:alert(document.domain)\nPublisher: X\n\nSome text here.\n",
-                encoding="utf-8",
-            )
-            (root / "commons" / "claims" / "de" / "evil.md").write_text(
-                '---\ntype: claim\ndescription: "t"\nwhere: ["DE"]\nstatus: not checked\nchecked: "2026-12-09"\n'
-                'expires: "2027-06-09"\nsources: ["evil"]\n---\n\n# T\n\n## In their words\n- "Some text here." (evil)\n',
-                encoding="utf-8",
-            )
-            out = root / "_site"
-            build_site.build_site(root, out, "SaiStyles/Seraph")
-            html_text = "".join(p.read_text(encoding="utf-8") for p in out.rglob("*.html"))
-            self.assertNotIn("javascript:", html_text)
-
+                check.check_raw_secrets_text("rules/sources/raw/letter.md", text, violations)
+                self.assertEqual([r for r, _, _ in violations], ["W-PRIV-03"])
 
 class TestQuotesAndProvenance(unittest.TestCase):
     def test_word_boundaries_and_multilingual_negations(self):
@@ -167,16 +164,6 @@ class TestQuotesAndProvenance(unittest.TestCase):
             self.assertIsNotNone(quotes.NEGATION.search(neg))
         err, _, _ = quotes.check_quote("3", "k", None, {"k": ("plain", "1 2 3 4")})
         self.assertIsNotNone(err)
-
-    def test_expired_rules_warn_on_pull_requests_but_fail_weekly(self):
-        script = str(ROOT / "_tools" / "verify_commons_ci.py")
-        strict = subprocess.run([sys.executable, "-I", script, "--today", "2030-01-01"], capture_output=True, text=True)
-        lenient = subprocess.run(
-            [sys.executable, "-I", script, "--today", "2030-01-01", "--allow-expired"], capture_output=True, text=True
-        )
-        self.assertEqual(strict.returncode, 1)
-        self.assertEqual(lenient.returncode, 0)
-        self.assertIn("## Expired claims", lenient.stdout)
 
     def test_header_stripping_blocks_metadata_quotes(self):
         raw = "URL: https://example.gov/law\nFinal URL: https://example.gov/law\nFetched: 2026-12-09\nPublisher: BMJ\nSHA256: " + ("a" * 64) + "\n\nActual statutory body text here.\n"
@@ -234,57 +221,58 @@ class TestSandboxEndToEnd(unittest.TestCase):
             check=False,
         )
 
-    def test_c2_fake_quote_in_log_md_fails(self):
-        fake = self.S / "commons" / "claims" / "de" / "log.md"
-        fake.write_text(
-            "---\ntype: claim\nwhere: [DE]\nstatus: verified\nchecked: 2026-12-09\nexpires: 2027-06-09\nsources: [gii-bgb-558]\n---\n\n# Fake\n\n## In their words\n- \"Der Mieter muss jeder Mieterhöhung innerhalb von sieben Tagen zustimmen.\" (gii-bgb-558)\n",
-            encoding="utf-8",
-        )
-        res = subprocess.run([sys.executable, "-I", str(self.S / "_tools" / "quotes.py"), str(self.S / "commons")], capture_output=True, text=True)
-        self.assertNotEqual(res.returncode, 0)
+    def quotes(self):
+        return subprocess.run([sys.executable, "-I", str(self.S / "_tools" / "quotes.py"), str(self.D / "rules")],
+                              capture_output=True, text=True)
+
+    def test_c2_fake_quote_fails(self):
+        write_rule(self.D)
+        self.assertEqual(self.quotes().returncode, 0, self.quotes().stdout)
+        write_rule(self.D, quote="Der Mieter muss jeder Mieterhöhung innerhalb von sieben Tagen zustimmen")
+        self.assertNotEqual(self.quotes().returncode, 0)
 
     def test_c3_and_n1_text_sha256_tamper_and_pasted_provenance(self):
-        bgb = self.S / "commons" / "sources" / "raw" / "gii-bgb-558.md"
-        orig = bgb.read_text(encoding="utf-8")
-        bgb.write_text(orig.replace("unverändert", "geändert"), encoding="utf-8")
-        res = subprocess.run([sys.executable, "-I", str(self.S / "_tools" / "quotes.py"), str(self.S / "commons")], capture_output=True, text=True)
+        raw, _ = write_rule(self.D)
+        raw.write_text(raw.read_text(encoding="utf-8").replace("unverändert", "geändert"), encoding="utf-8")
+        res = self.quotes()
         self.assertNotEqual(res.returncode, 0)
         self.assertIn("Text-SHA256", res.stdout)
-        bgb.write_text(orig, encoding="utf-8")
 
-        pasted = self.S / "commons" / "sources" / "raw" / "zz-pasted.md"
-        pasted.write_text(
-            "URL: https://example.gov/x\nFetched: 2026-12-11\nPublisher: Gov\nProvenance: pasted-by-user\n\nOfficial pasted rule text goes here clearly.\n",
-            encoding="utf-8",
-        )
-        claim = self.S / "commons" / "claims" / "de" / "zz-pasted-claim.md"
-        claim.write_text(
-            "---\ntype: claim\nwhere: [DE]\nstatus: verified\nchecked: 2026-12-11\nexpires: 2027-06-11\nsources: [zz-pasted]\n---\n# Test\n## In their words\n- \"Official pasted rule text goes here clearly.\" (zz-pasted)\n",
-            encoding="utf-8",
-        )
-        rc = subprocess.run([sys.executable, "-I", str(self.S / "_tools" / "check.py"), "--root", str(self.S), "--file", str(claim)], capture_output=True, text=True)
+        raw, claim = write_rule(self.D, key="zz-pasted")
+        raw.write_text("URL: https://example.gov/x\nFetched: 2026-12-11\nPublisher: Gov\nProvenance: pasted-by-user\n\n" + RULE_TEXT,
+                       encoding="utf-8")
+        rc = subprocess.run([sys.executable, "-I", str(self.S / "_tools" / "check.py"), "--root", str(self.S),
+                             "--data-dir", str(self.D), "--file", str(claim)], capture_output=True, text=True)
         self.assertNotEqual(rc.returncode, 0)
         self.assertIn("pasted-by-user", rc.stdout)
 
     def test_mcp_containment_and_n2_status_bypass_blocked(self):
         eng = SeraphEngine(self.S, self.D)
         with self.assertRaises(SeraphSecurityError):
-            eng.write_card("commons/sources/raw/fake.md", "fake")
+            eng.write_card("rules/sources/raw/fake.md", "fake")
         with self.assertRaises(SeraphSecurityError):
-            eng.search_commons("", "../../../outside")
+            eng.search_rules("", "../../../outside")
+        with self.assertRaises(SeraphSecurityError):
+            eng.read_card("_shared/voice.md")
         (self.D / "now.md").write_text("# now\n", encoding="utf-8")
         (self.D / "life" / "now-alias.md").symlink_to("../now.md")
         with self.assertRaises(SeraphSecurityError):
             eng.write_card("life/now-alias.md", "# hand-edited")
-        (self.S / "commons" / "_meta" / "keep-out.txt").write_text("TopSecretPhrase\n", encoding="utf-8")
-        (self.S / "commons" / "claims" / "meta-link").symlink_to("../_meta")
+        (self.outside / "secret.md").write_text("outside\n", encoding="utf-8")
+        (self.D / "rules").mkdir(exist_ok=True)
+        (self.D / "rules" / "escape").symlink_to(self.outside)
         with self.assertRaises(SeraphSecurityError):
-            eng.read_card("commons/claims/meta-link/keep-out.txt")
+            eng.read_card("rules/escape/secret.md")
         with self.assertRaises(SeraphSecurityError):
             eng.write_card("plans/p2/CONTEXT.md", "---\ntype: plan\ntitle: P2\nstatus: done\n---\n# P2\n")
         (self.D / "plans" / "p1" / "CONTEXT.md").write_text("---\ntype: plan\ntitle: P1\nstatus: active\nopened: 2026-11-15\n---\n# P1\n", encoding="utf-8")
         with self.assertRaises(SeraphSecurityError):
             eng.write_card("plans/p1/CONTEXT.md", "---\ntype: plan\ntitle: P1\nopened: 2026-11-15\n---\n# P1\n")
+
+    def test_mcp_search_finds_the_users_rules(self):
+        write_rule(self.D)
+        hits = SeraphEngine(self.S, self.D).search_rules("15 months", "de")
+        self.assertEqual([h["path"] for h in hits], ["rules/de/gov-rent-claim.md"])
 
     def test_hooks_isolation_move_to_no_cwd_and_subdir(self):
         # Ancestor cwd stays silent
@@ -318,10 +306,10 @@ class TestSandboxEndToEnd(unittest.TestCase):
         self.assertEqual(json.loads(r_card.stdout).get("decision"), "allow")
         r_public = self._run_hook(
             {"hook_event_name": "PreToolUse", "cwd": str(self.S),
-             "tool_input": {"file_path": str(self.S / "commons" / "claims" / "de" / "x.md"), "content": "IBAN DE89370400440532013000"}},
+             "tool_input": {"file_path": str(self.S / "_shared" / "x.md"), "content": "IBAN DE89370400440532013000"}},
             agent="claude",
         )
-        self.assertEqual(r_public.returncode, 2, "the public library refuses it before the write")
+        self.assertEqual(r_public.returncode, 2, "a public file refuses it before the write")
         self.assertIn("R-PRIV-03", r_public.stderr)
 
         # Subdir PostToolUse resolves against hook_cwd and tells the agent about the IBAN it just saved
@@ -459,14 +447,14 @@ class TestClashes(unittest.TestCase):
         p.write_text("---\ntype: plan\ntitle: T\nstatus: intake\nopened: 2026-12-01\nstarts: 2027-03-15\nends: 2027-03-01\n"
                      "docs-valid-months: six\ndocs-valid-from: arrival\n---\n# T\n", encoding="utf-8")
         viols = []
-        check.check_card(p, rel, ROOT, viols)
+        check.check_card(p, rel, ROOT, self.D, viols)
         self.assertTrue(any(r == "R-DATE-01" and "before" in m for r, _, m in viols))
         self.assertTrue(any("docs-valid-months" in m for _, _, m in viols))
         self.assertTrue(any("docs-valid-from" in m for _, _, m in viols))
         p.write_text("---\ntype: plan\ntitle: T\nstatus: intake\nopened: 2026-12-01\nstarts: none\nends: none\n"
                      "docs-valid-months: 0\n---\n# T\n", encoding="utf-8")
         viols = []
-        check.check_card(p, rel, ROOT, viols)
+        check.check_card(p, rel, ROOT, self.D, viols)
         self.assertEqual([v for v in viols if v[0] in ("R-DATE-01", "R-SCHEMA-01")], [])
 
 
@@ -540,16 +528,38 @@ class TestDataFolder(unittest.TestCase):
              "tool_input": {"file_path": str(self.project / "notes.md"), "content": secret}}))
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
-    def test_keep_out_list_in_data_folder_guards_commons(self):
-        self.home_data.mkdir()
-        (self.home_data / "keep-out.txt").write_text("Zebulon Quarry\n", encoding="utf-8")
-        claims = self.code / "commons" / "claims" / "xx"
-        claims.mkdir(parents=True)
-        (claims / "note.md").write_text("# Note\n\nWritten for Zebulon Quarry.\n", encoding="utf-8")
-        r = self.tool("quotes.py", str(self.code / "commons"))
-        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
-        self.assertIn("keep-out", r.stdout + r.stderr)
-        self.assertNotIn("Zebulon", r.stdout + r.stderr, "never print the private phrase")
+    def test_rules_are_saved_and_checked_in_the_data_folder(self):
+        write_rule(self.home_data)
+        r = self.tool("quotes.py")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("1 quotes checked", r.stdout)
+        r = self.tool("index.py", "rules/de")
+        self.assertTrue((self.home_data / "rules" / "de" / "_index.md").is_file(), r.stdout + r.stderr)
+        self.assertFalse((self.code / "rules").exists())
+
+    def test_expired_rule_a_plan_uses_is_flagged(self):
+        write_rule(self.home_data)
+        plan = self.home_data / "plans" / "2027-01-rent"
+        plan.mkdir(parents=True)
+        (plan / "CONTEXT.md").write_text('---\ntype: plan\ntitle: "Rent"\nstatus: active\nopened: 2026-12-01\n'
+                                         'uses: ["rules/de/gov-rent-claim.md"]\n---\n# Rent\n', encoding="utf-8")
+        r = self.tool("now.py", "--today", "2027-07-01")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("gov-rent-claim](rules/de/gov-rent-claim.md) expired 2027-06-09", (self.home_data / "now.md").read_text(encoding="utf-8"))
+
+
+class TestNothingPrewritten(unittest.TestCase):
+    """The repo is the factory only: no rules, playbooks or answers ship in it."""
+
+    def test_no_claim_or_playbook_outside_the_templates(self):
+        for path in ROOT.rglob("*.md"):
+            rel = path.relative_to(ROOT).as_posix()
+            if rel.startswith(("_templates/", ".git/")) or check.is_private_path(rel):
+                continue
+            head = path.read_text(encoding="utf-8-sig", errors="replace")[:200]
+            with self.subTest(rel=rel):
+                self.assertNotRegex(head, r"(?m)^type:\s*(claim|playbook)\b")
+        self.assertFalse((ROOT / "commons").exists())
 
 
 if __name__ == "__main__":

@@ -17,7 +17,7 @@ It reads:
   plans/*/CONTEXT.md                       status, title, opened, depends-on, uses, starts, ends, docs-valid-*
   plans/*/03_steps/output/*.md             status, due, blocked-by, claims, amount, currency, flow, recurs, until, paid
   docs/*.md                                expires, description, used-by
-  commons/claims/**/*.md                   expires (only claims an open step cites)
+  rules/*/*.md                             status, expires (only claims an open plan or step cites)
 A plan archived in _archive/plans/ counts as done. It also rebuilds plans/_index.md (via index.py).
 Clashes are dates that collide across cards: a document that runs out before, during or too soon
 after a plan (docs-valid-months, from a verified rule), a deadline that falls during another plan,
@@ -488,8 +488,8 @@ def main():
             opened = str(f.get("opened") or "").strip()
             parts_meta = [plan_st] + ([f"opened {opened}"] if opened else [])
             intake_open.append(f"- [{title}](plans/{slug}/CONTEXT.md) ({', '.join(parts_meta)})")
-        for c in as_list(f.get("claims")) + [u for u in as_list(f.get("uses")) if str(u).startswith("commons/claims/")]:
-            claim_p = (code_root / c).resolve() if (code_root / c).exists() else (root / c).resolve()
+        for c in as_list(f.get("claims")) + [u for u in as_list(f.get("uses")) if str(u).startswith("rules/")]:
+            claim_p = (root / c).resolve()
             cited_claims.setdefault(claim_p, set()).add(slug)
         for dep in as_list(f.get("depends-on")):
             if dep not in done:
@@ -550,7 +550,7 @@ def main():
                     sort_key = (occ or dt.date.max, curr, rel)
                     money_items.append((sort_key, f"- {d_label} {sign}{amt:,.2f} {curr} {line}{tag}"))
             for c in as_list(s.get("claims")):
-                claim_p = (code_root / c).resolve() if (code_root / c).exists() else (root / c).resolve()
+                claim_p = (root / c).resolve()
                 cited_claims.setdefault(claim_p, set()).add(slug)
 
     docs_dir = root / "docs"
@@ -588,10 +588,7 @@ def main():
             stale.append(f"- missing claim {claim.name}, cited by {', '.join(sorted(slugs))}")
             continue
         cf = front(claim)
-        try:
-            rel = claim.relative_to(code_root).as_posix()
-        except ValueError:
-            rel = claim.relative_to(root).as_posix()
+        rel = claim.relative_to(root).as_posix() if claim.is_relative_to(root) else claim.as_posix()
         cst = status(cf)
         if cst in ("not checked", "disputed"):
             stale.append(f"- [{claim.stem}]({rel}) is `{cst}`; verify before relying on it (cited by {', '.join(sorted(slugs))})")

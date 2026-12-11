@@ -9,8 +9,6 @@
 
 Seraph gives the AI agent you already use (Claude Code, Antigravity, Codex CLI, OpenCode) a memory for life outside your code: trips, moves, leases, jobs, a new baby, a parent in hospital, documents that quietly expire. Everything it learns lives in plain files in a hidden folder on your own disk (`~/.seraph`), so next week's chat starts where this one ended, in whichever agent you use.
 
-**[Browse the verified rules →](https://saistyles.github.io/Seraph/)**
-
 ---
 
 ## What it catches
@@ -48,7 +46,7 @@ That is real output from `_tools/now.py` on made-up plans. The six months come f
 0 8 * * * python3 -I ~/Seraph/_tools/now.py --notify https://ntfy.sh/<your-topic>
 ```
 
-**Never guesses the rules.** Official rules come from `commons/`, a shared, open library where every claim carries the exact words from the official page, a link, and the date it was checked. It starts with 50 rules and four step-by-step playbooks (a rent increase, a parent's hospital stay and care, ending a lease and moving, a short trip abroad), and grows as people add their country.
+**Never guesses the rules.** Nothing ships pre-written. When a plan needs an official rule, your agent finds the official page, saves it, and quotes it word for word, with the link and the date it was checked. Each rule is kept in your own folder and reused by your later plans until it expires, then checked again.
 
 **Works in your agent, not another app.** It installs as a Claude Code plugin or an Antigravity plugin, or works as a plain folder for any agent that reads `AGENTS.md`. A local MCP server gives agents nine tools to read and write cards, search the rules, and check their own work.
 
@@ -79,15 +77,15 @@ However you install it, your files are saved in `~/.seraph`, which updates and f
 
 ## Why you can trust the rules
 
-When a plan depends on an official rule (a notice period, a visa limit, a registration deadline), Seraph does not answer from memory. It looks for a claim in `commons/`, the shared library of rules, where each one carries the official link, the exact words quoted from the saved page, and the date it was checked. If there is no claim yet, it researches one the same way and tells you what it has not checked.
+When a plan depends on an official rule (a notice period, a visa limit, a registration deadline), Seraph does not answer from memory. It looks for a rule your earlier plans already proved and that has not expired. Otherwise it researches one: it finds the official page, saves a copy, and writes the rule with the exact words quoted from it, the link and the date it was checked. Anything it could not check, it tells you.
 
 - `_tools/quotes.py` matches every quote word for word against the saved source, and the saved source against its hash.
-- On pull requests, CI re-fetches the official pages that changed and fails if a quote is no longer there. A weekly job re-fetches every source and opens an issue when a page drifts or a rule expires.
-- The whole library is browsable at [saistyles.github.io/Seraph](https://saistyles.github.io/Seraph/), rebuilt by `_tools/build_site.py` whenever a rule changes.
+- Before a plan relies on a rule, a reviewer who did not write it (a fresh session or a second model; you, for high-risk plans) checks that the quote says what the rule says.
+- Every rule has an expiry date picked by how fast that kind of fact changes, and `now.md` flags a rule a plan still relies on once it expires.
 
 ## Privacy: pointers, not numbers
 
-Passport numbers, IBANs, tax IDs and scans stay in your password manager. Cards hold only dates and pointers like `vault-ref: Bitwarden > Passport`, and letters are drafted with `[FILL: IBAN]` gaps. `_tools/check.py` refuses any bank or card number on its way into the public library, nudges the agent if one lands in your private cards, and stays quiet in your other repos. Your cards are plain files, so any backup tool you trust works. [SECURITY.md](SECURITY.md) says plainly what it does not protect against.
+Passport numbers, IBANs, tax IDs and scans stay in your password manager. Cards hold only dates and pointers like `vault-ref: Bitwarden > Passport`, and letters are drafted with `[FILL: IBAN]` gaps. `_tools/check.py` refuses any bank or card number on its way into a file that can be published, nudges the agent if one lands in your private cards, and stays quiet in your other repos. Your cards are plain files, so any backup tool you trust works. [SECURITY.md](SECURITY.md) says plainly what it does not protect against.
 
 ---
 
@@ -95,8 +93,7 @@ Passport numbers, IBANs, tax IDs and scans stay in your password manager. Cards 
 
 - [AGENTS.md](AGENTS.md): how the workspace is laid out, the map every agent reads first
 - [SECURITY.md](SECURITY.md): threat model, prompt injection, what CI does and does not check
-- [CONTRIBUTING.md](CONTRIBUTING.md): adding a verified rule or a playbook, and running the tests
-- [commons/SOURCES-NOTICE.md](commons/SOURCES-NOTICE.md): attribution and copyright for official texts
+- [CONTRIBUTING.md](CONTRIBUTING.md): changing Seraph and running the tests
 
 ## Why the name
 
@@ -104,4 +101,4 @@ In Isaiah 6, a seraph touches the prophet's lips with a live coal to burn away w
 
 ---
 
-**Not legal, tax or medical advice.** Rules in `commons/` are references tied to the official links and `checked:` dates on each card. **MIT License** for code, templates and playbooks; official texts stay under their publishers' terms ([commons/SOURCES-NOTICE.md](commons/SOURCES-NOTICE.md)). Built on [ICM](https://github.com/RinDig/icm-architect).
+**Not legal, tax or medical advice.** Rules are references tied to the official links and `checked:` dates on each card. **MIT License**. Built on [ICM](https://github.com/RinDig/icm-architect).

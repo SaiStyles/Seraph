@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Shared path resolver for Seraph's two-tier split (code_root vs. data_root).
 
-Public code (`_tools/`, `_shared/`, `_templates/`, `_meta/`, `commons/`) lives in `code_root`.
-Private user data (`USER.md`, `life/`, `docs/`, `plans/`, `now.md`, `_archive/`) lives in
+Public code (`_tools/`, `_shared/`, `_templates/`, `_meta/`) lives in `code_root`.
+Private user data (`USER.md`, `life/`, `docs/`, `plans/`, `rules/`, `now.md`, `_archive/`) lives in
 `data_root`, resolved in order:
   1. Explicit `--data-dir` CLI argument
   2. `SERAPH_DATA_DIR` environment variable
@@ -37,13 +37,3 @@ def resolve_roots(explicit_code=None, explicit_data=None):
         return code_root, code_root
     return code_root, Path(DEFAULT_DATA_DIR).expanduser().resolve()
 
-
-def find_keep_out(code_root, data_root):
-    for candidate in (
-        data_root / "keep-out.txt",
-        data_root / "commons" / "_meta" / "keep-out.txt",
-        code_root / "commons" / "_meta" / "keep-out.txt",
-    ):
-        if candidate.is_file():
-            return candidate
-    return None
