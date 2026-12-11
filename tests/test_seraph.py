@@ -465,11 +465,21 @@ class TestDataFolder(unittest.TestCase):
         self.project = self.base / "some-project"
         self.project.mkdir()
         shutil.copytree(ROOT / "_tools", self.code / "_tools", ignore=shutil.ignore_patterns("__pycache__"))
-        self.home_data = Path(os.environ["HOME"]) / ".seraph"
-        shutil.rmtree(self.home_data, ignore_errors=True)
+        # Each test gets its own fake home inside its own temp folder, so nothing here can reach a real
+        # ~/.seraph, even if this class is moved away from setUpModule. Nothing is ever deleted by hand.
+        home = self.base / "home"
+        home.mkdir()
+        self.saved_env = {k: os.environ.get(k) for k in ("HOME", "USERPROFILE", "SERAPH_DATA_DIR")}
+        os.environ["HOME"] = os.environ["USERPROFILE"] = str(home)
+        os.environ.pop("SERAPH_DATA_DIR", None)
+        self.home_data = home / ".seraph"
 
     def tearDown(self):
-        shutil.rmtree(self.home_data, ignore_errors=True)
+        for key, value in self.saved_env.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
         self.tmp.cleanup()
 
     def tool(self, name, *args, env=None, cwd=None, stdin=None):
