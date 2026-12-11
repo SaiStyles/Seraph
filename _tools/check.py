@@ -578,23 +578,41 @@ def check_first_line_pass(path):
     return False
 
 
+def plan_status_problem(plan_dir, st, previous=None):
+    """Why a plan in plan_dir may not have status `st`, or None. The pipeline's gate lives here only:
+    check.py reports it on disk, and the MCP server refuses a move that breaks it. `previous` is the
+    status the plan is moving from, when it is moving."""
+    rules_pass = check_first_line_pass(plan_dir / "02_rules" / "output" / "check.md")
+    steps_dir = plan_dir / "03_steps" / "output"
+    steps = sorted(p for p in steps_dir.glob("*.md") if p.name not in ("check.md", "_index.md")) if steps_dir.is_dir() else []
+    if st in ("intake", "researching"):
+        if steps:
+            return f"step cards exist in 03_steps/output/ but plan status is `{st}` (expected `planning`, `active` or `done`)"
+        if rules_pass:
+            return f"02_rules check passed but plan status is still `{st}` (expected `planning`)"
+        return None
+    if not rules_pass:
+        return f"`{st}` needs 02_rules/output/check.md to say `pass` first"
+    if st == "done":
+        if previous is not None and previous != "active":
+            return f"a plan reaches `done` from `active` (the user approved its steps), not from `{previous}`"
+        open_steps = [p.name for p in steps if str((parse_front(p.read_text(encoding="utf-8-sig", errors="replace"))[0] or {}).get("status", "")).strip().lower() == "todo"]
+        if open_steps:
+            return f"`done` with open step(s): {', '.join(open_steps)}"
+    return None
+
+
 def check_plan_statuses(root, violations):
     plans_dir = root / "plans"
     if not plans_dir.is_dir():
         return
     for ctx in sorted(plans_dir.glob("*/CONTEXT.md")):
-        plan_dir = ctx.parent
-        rel = rel_posix(ctx, root)
         front, _ = parse_front(ctx.read_text(encoding="utf-8-sig", errors="replace"))
         if not front:
             continue
-        st = str(front.get("status", "")).strip().lower()
-        steps = [p for p in (plan_dir / "03_steps" / "output").glob("*.md") if p.name not in ("check.md", "_index.md")]
-        if steps and st in ("intake", "researching"):
-            violations.append(("R-STATUS-01", rel, f"step cards exist in 03_steps/output/ but plan status is `{st}` (expected `planning`, `active` or `done`)"))
-            continue
-        if check_first_line_pass(plan_dir / "02_rules" / "output" / "check.md") and st in ("intake", "researching"):
-            violations.append(("R-STATUS-01", rel, f"02_rules check passed but plan status is still `{st}` (expected `planning`)"))
+        problem = plan_status_problem(ctx.parent, str(front.get("status", "")).strip().lower())
+        if problem:
+            violations.append(("R-STATUS-01", rel_posix(ctx, root), problem))
 
 
 def iter_live_cards(code_root, data_root=None):
