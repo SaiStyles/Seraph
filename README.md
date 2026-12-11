@@ -63,10 +63,9 @@ That is real output from `_tools/now.py` on made-up plans. The six months come f
 ```bash
 git clone https://github.com/SaiStyles/Seraph.git
 cd Seraph
-export SERAPH_DATA_DIR=~/SeraphLife
 ```
 
-Open it in your agent and say what is going on. The first time, Seraph asks a few questions about you and saves the answers.
+Open it in your agent and say what is going on. The first time, Seraph asks a few questions about you and saves the answers in `~/.seraph`, a hidden folder that plugin updates and fresh clones never touch. To keep it somewhere else (an encrypted drive, say), set `SERAPH_DATA_DIR`.
 
 ---
 
