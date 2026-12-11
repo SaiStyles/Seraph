@@ -1,7 +1,7 @@
 {
   "name": "seraph",
   "displayName": "Seraph",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "description": "Personal life-admin harness for your AI agent: plain files you own, official rules it checks word for word, and zero-secret privacy. Built for real-world life events, not coding projects.",
   "author": {
     "name": "Sai Prasad A S",
