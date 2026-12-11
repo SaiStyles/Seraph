@@ -250,10 +250,11 @@ def scan_raw_secrets(text):
 def check_raw_secrets_text(rel, text, violations):
     if rel.startswith(("_tools/", "_templates/", "_archive/", "tests/", "reports/", "research_notes/")):
         return
-    is_public_raw = rel.startswith("commons/sources/raw/")
+    # Official fee pages publish the authority's own IBAN, so a page fetch.py saved (URL plus a matching
+    # Text-SHA256) may contain one. A pasted page may be the user's own letter: scan it like any card.
+    is_fetched_raw = rel.startswith("commons/sources/raw/") and raw_source_text_problem(text) is None
     for kind in scan_raw_secrets(text):
-        # Official government fee pages routinely publish the authority's own IBAN; only flag private keys/personal IDs there.
-        if is_public_raw and kind in ("IBAN", "payment card number"):
+        if is_fetched_raw and kind in ("IBAN", "payment card number"):
             continue
         violations.append((
             "R-PRIV-03",
@@ -454,9 +455,15 @@ def load_raw_source_files(root):
 def check_raw_source_provenance(path):
     """Return None if raw source has verified fetched provenance (URL + Fetched + SHA256 + matching Text-SHA256), else reason."""
     try:
-        raw = path.read_text(encoding="utf-8-sig", errors="replace").replace("\r\n", "\n")
+        raw = path.read_text(encoding="utf-8-sig", errors="replace")
     except OSError:
         return "unreadable source file"
+    return raw_source_text_problem(raw)
+
+
+def raw_source_text_problem(raw):
+    """Same check as check_raw_source_provenance, on the file's text instead of its path."""
+    raw = raw.lstrip("﻿").replace("\r\n", "\n")
     lines = raw.splitlines(keepends=True)
     headers, idx = {}, 0
     body_text = None
