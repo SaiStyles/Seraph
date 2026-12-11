@@ -192,23 +192,9 @@ class SeraphEngine:
         front = front or {}
         cur_st = str(front.get("status") or "").strip().lower()
 
-        if st in ("planning", "active", "done"):
-            if not seraph_check.check_first_line_pass(plan_dir / "02_rules" / "output" / "check.md"):
-                raise SeraphSecurityError(f"cannot advance to `{st}`: 02_rules/output/check.md is missing or not `pass`")
-        if st == "done":
-            if cur_st != "active":
-                raise SeraphSecurityError(f"cannot mark plan `done` from `{cur_st}` (must reach `active` first)")
-            steps_dir = plan_dir / "03_steps" / "output"
-            open_steps = []
-            if steps_dir.is_dir():
-                for sf in sorted(steps_dir.glob("*.md")):
-                    if sf.name in ("check.md", "_index.md"):
-                        continue
-                    sf_front, _ = seraph_check.parse_front(sf.read_text(encoding="utf-8-sig", errors="replace"))
-                    if str((sf_front or {}).get("status", "")).strip().lower() == "todo":
-                        open_steps.append(sf.name)
-            if open_steps:
-                raise SeraphSecurityError(f"cannot mark plan `done`: open step(s) remain ({', '.join(open_steps)})")
+        problem = seraph_check.plan_status_problem(plan_dir, st, previous=cur_st)
+        if problem:
+            raise SeraphSecurityError(f"cannot set `{st}`: {problem}")
 
         updated, count = re.subn(r"^(status:\s*).*$", rf"\g<1>{st}", text, count=1, flags=re.M)
         if count == 0:

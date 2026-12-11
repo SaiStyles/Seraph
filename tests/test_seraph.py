@@ -603,6 +603,19 @@ class TestPipeline(unittest.TestCase):
         self.set_status("researching")
         self.assertTrue(self.status_violations(), "step cards before the rules passed")
 
+    def test_check_and_mcp_share_one_gate(self):
+        eng = SeraphEngine(ROOT, self.D)
+        for st in ("planning", "active", "done"):
+            self.set_status(st)
+            self.assertTrue(self.status_violations(), f"`{st}` on disk with no rules check")
+            self.set_status("researching")
+            with self.assertRaises(SeraphSecurityError):
+                eng.advance_stage("2027-01-move", st)
+        (self.plan / "02_rules" / "output" / "check.md").write_text("pass\n", encoding="utf-8")
+        (self.plan / "03_steps" / "output" / "01-book-van.md").write_text("---\ntype: step\nstatus: todo\n---\n# x\n", encoding="utf-8")
+        self.set_status("done")
+        self.assertIn("open step", self.status_violations()[0][2], "check.py sees the open step the MCP gate refuses")
+
     def test_mcp_gate_needs_rules_check_and_closed_steps(self):
         eng = SeraphEngine(ROOT, self.D)
         with self.assertRaises(SeraphSecurityError):
