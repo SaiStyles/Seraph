@@ -7,12 +7,15 @@ Private user data (`USER.md`, `life/`, `docs/`, `plans/`, `now.md`, `_archive/`)
   1. Explicit `--data-dir` CLI argument
   2. `SERAPH_DATA_DIR` environment variable
   3. First non-comment line in `<code_root>/.seraph-data`
-  4. Default: `code_root` (single-folder backward compatibility)
+  4. `code_root` itself, if it already holds `USER.md` (a workspace set up in place)
+  5. Default: `~/.seraph`, a hidden folder that survives plugin updates and fresh clones
 
 Standard library only.
 """
 import os
 from pathlib import Path
+
+DEFAULT_DATA_DIR = "~/.seraph"
 
 
 def resolve_roots(explicit_code=None, explicit_data=None):
@@ -30,7 +33,9 @@ def resolve_roots(explicit_code=None, explicit_data=None):
             if line and not line.startswith("#"):
                 p = Path(line).expanduser()
                 return code_root, (p if p.is_absolute() else (code_root / p)).resolve()
-    return code_root, code_root
+    if (code_root / "USER.md").is_file():
+        return code_root, code_root
+    return code_root, Path(DEFAULT_DATA_DIR).expanduser().resolve()
 
 
 def find_keep_out(code_root, data_root):

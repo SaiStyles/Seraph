@@ -16,8 +16,8 @@ it has lines that read  Page 1, Page 2 ... ; any other source is matched anywher
 is not checked. A cut inside a quote is written ... and each piece is checked in order.
 A timed quote is accepted within one paragraph of its cited position, since a line can straddle two.
 Every bullet under an "In their words" heading must be a cited quote, and a cut must not drop a
-negation. Keep-out phrases (_meta/keep-out.txt, one per line, whole words, any case) fail anywhere
-outside sources/raw/ and _meta/, frontmatter included. --show-cuts lists what every cut drops.
+negation. Keep-out phrases (_meta/keep-out.txt and keep-out.txt in the data folder, one per line, whole
+words, any case) fail anywhere outside sources/raw/ and _meta/, frontmatter included. --show-cuts lists what every cut drops.
 """
 import bisect
 import hashlib
@@ -25,6 +25,9 @@ import unicodedata
 import re
 import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _paths import resolve_roots  # noqa: E402
 
 try:
     sys.stdout.reconfigure(encoding="utf-8")
@@ -227,8 +230,11 @@ def body_of(text):
 
 
 def keep_out_patterns(root):
-    path = root / "_meta" / "keep-out.txt"
-    lines = (x.strip() for x in path.read_text(encoding="utf-8-sig").splitlines()) if path.exists() else ()
+    """Phrases from commons/_meta/keep-out.txt and from keep-out.txt in the private data folder."""
+    lines = []
+    for path in (root / "_meta" / "keep-out.txt", resolve_roots()[1] / "keep-out.txt"):
+        if path.is_file():
+            lines += [x.strip() for x in path.read_text(encoding="utf-8-sig").splitlines()]
     pats = []
     for p in lines:
         if p and not p.startswith("#"):

@@ -5,6 +5,8 @@ Run:
     python3 -I -m unittest discover -s tests -v
 """
 import json
+import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -19,6 +21,29 @@ import check  # noqa: E402
 import fetch  # noqa: E402
 import quotes  # noqa: E402
 from mcp_server import SeraphEngine, SeraphSecurityError  # noqa: E402
+
+
+_REAL_ENV = {}
+_FAKE_HOME = None
+
+
+def setUpModule():
+    """Point HOME at a scratch folder so no test can read or write the real ~/.seraph."""
+    global _FAKE_HOME
+    _FAKE_HOME = tempfile.TemporaryDirectory()
+    for key in ("HOME", "USERPROFILE", "SERAPH_DATA_DIR"):
+        _REAL_ENV[key] = os.environ.get(key)
+    os.environ["HOME"] = os.environ["USERPROFILE"] = _FAKE_HOME.name
+    os.environ.pop("SERAPH_DATA_DIR", None)
+
+
+def tearDownModule():
+    for key, value in _REAL_ENV.items():
+        if value is None:
+            os.environ.pop(key, None)
+        else:
+            os.environ[key] = value
+    _FAKE_HOME.cleanup()
 
 
 def fetched_raw(body, url="https://www.example.gov/page"):
@@ -427,6 +452,76 @@ class TestClashes(unittest.TestCase):
         viols = []
         check.check_card(p, rel, ROOT, viols)
         self.assertEqual([v for v in viols if v[0] in ("R-DATE-01", "R-SCHEMA-01")], [])
+
+
+
+class TestDataFolder(unittest.TestCase):
+    """Private files default to ~/.seraph, so plugin updates and fresh clones never touch them."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.base = Path(self.tmp.name)
+        self.code = self.base / "code"
+        self.project = self.base / "some-project"
+        self.project.mkdir()
+        shutil.copytree(ROOT / "_tools", self.code / "_tools", ignore=shutil.ignore_patterns("__pycache__"))
+        self.home_data = Path(os.environ["HOME"]) / ".seraph"
+        shutil.rmtree(self.home_data, ignore_errors=True)
+
+    def tearDown(self):
+        shutil.rmtree(self.home_data, ignore_errors=True)
+        self.tmp.cleanup()
+
+    def tool(self, name, *args, env=None, cwd=None, stdin=None):
+        return subprocess.run(
+            [sys.executable, "-I", str(self.code / "_tools" / name), *args],
+            input=stdin, capture_output=True, text=True, check=False,
+            cwd=str(cwd or self.code), env={**os.environ, **(env or {})},
+        )
+
+    def test_default_is_hidden_home_folder(self):
+        import _paths
+        self.assertEqual(_paths.resolve_roots(self.code)[1], self.home_data.resolve())
+        os.environ["SERAPH_DATA_DIR"] = str(self.base / "elsewhere")
+        try:
+            self.assertEqual(_paths.resolve_roots(self.code)[1], (self.base / "elsewhere").resolve())
+        finally:
+            os.environ.pop("SERAPH_DATA_DIR")
+        (self.code / "USER.md").write_text("---\ntype: user\n---\n", encoding="utf-8")
+        self.assertEqual(_paths.resolve_roots(self.code)[1], self.code.resolve(), "a workspace set up in place keeps its files")
+
+    def test_now_prints_and_creates_the_folder(self):
+        r = self.tool("now.py", "--where")
+        self.assertEqual(r.stdout.strip(), str(self.home_data.resolve()))
+        self.assertFalse(self.home_data.exists())
+        r = self.tool("now.py", "--today", "2026-12-11")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertTrue((self.home_data / "now.md").is_file())
+        self.assertFalse((self.code / "now.md").exists())
+
+    def test_plugin_hook_guards_home_folder_and_ignores_other_projects(self):
+        env = {"CLAUDE_PLUGIN_ROOT": str(self.code)}
+        secret = "IBAN DE89370400440532013000"
+        card = self.home_data / "life" / "people" / "me.md"
+        r = self.tool("check.py", "--hook", "--agent", "claude", env=env, cwd=self.project, stdin=json.dumps(
+            {"hook_event_name": "PreToolUse", "cwd": str(self.project), "tool_input": {"file_path": str(card), "content": secret}}))
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertIn("R-PRIV-03", r.stderr)
+        r = self.tool("check.py", "--hook", "--agent", "claude", env=env, cwd=self.project, stdin=json.dumps(
+            {"hook_event_name": "PreToolUse", "cwd": str(self.project),
+             "tool_input": {"file_path": str(self.project / "notes.md"), "content": secret}}))
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_keep_out_list_in_data_folder_guards_commons(self):
+        self.home_data.mkdir()
+        (self.home_data / "keep-out.txt").write_text("Zebulon Quarry\n", encoding="utf-8")
+        claims = self.code / "commons" / "claims" / "xx"
+        claims.mkdir(parents=True)
+        (claims / "note.md").write_text("# Note\n\nWritten for Zebulon Quarry.\n", encoding="utf-8")
+        r = self.tool("quotes.py", str(self.code / "commons"))
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("keep-out", r.stdout + r.stderr)
+        self.assertNotIn("Zebulon", r.stdout + r.stderr, "never print the private phrase")
 
 
 if __name__ == "__main__":

@@ -3,22 +3,25 @@
 
     python3 -I _tools/now.py [ROOT] [--days N] [--today YYYY-MM-DD]
     python3 -I _tools/now.py --changed life/places/home.md
+    python3 -I _tools/now.py --where
     python3 -I _tools/now.py --ics seraph.ics
     python3 -I _tools/now.py --notify https://ntfy.sh/your-topic [--notify-detail] [--dry-run]
 
-ROOT defaults to the folder that holds _tools/. N (default 30) is how far ahead "due soon" and
-"money ahead" look; documents are flagged 90 days before they expire. Reads only frontmatter, never
-calls a model. Never edit now.md by hand: rerun this. Standard library only.
+ROOT defaults to the folder that holds _tools/. The cards are read from the private data folder
+(~/.seraph unless SERAPH_DATA_DIR or --data-dir says otherwise; --where prints it). N (default 30)
+is how far ahead "due soon" and "money ahead" look; documents are flagged 90 days before they
+expire. Reads only frontmatter, never calls a model. Never edit now.md by hand: rerun this.
+Standard library only.
 
 It reads:
   plans/*/CONTEXT.md                       status, title, opened, depends-on, uses, starts, ends, docs-valid-*
   plans/*/05_guide/output/steps/*.md       status, due, blocked-by, claims, amount, currency, flow, recurs, until, paid
   docs/*.md                                expires, description, used-by
+  commons/claims/**/*.md                   expires (only claims an open step cites)
+A plan archived in _archive/plans/ counts as done. It also rebuilds plans/_index.md (via index.py).
 Clashes are dates that collide across cards: a document that runs out before, during or too soon
 after a plan (docs-valid-months, from a verified rule), a deadline that falls during another plan,
 two plans whose dates overlap, and a plan that starts before the plan it depends on is finished.
-  commons/claims/**/*.md                   expires (only claims an open step cites)
-A plan archived in _archive/plans/ counts as done. It also rebuilds plans/_index.md (via index.py).
 --changed CARD lists the open plans whose uses: names CARD, so they can be revisited.
 """
 import argparse
@@ -400,6 +403,7 @@ def main():
     ap.add_argument("--days", type=int, default=30, help="Lookahead window in days (default: 30)")
     ap.add_argument("--today", help="Override today's date (YYYY-MM-DD, useful for tests/replays)")
     ap.add_argument("--changed", help="List open plans whose uses: names this card path")
+    ap.add_argument("--where", action="store_true", help="Print the private data folder and exit")
     ap.add_argument("--ics", help="Write an all-day .ics calendar export to this path")
     ap.add_argument("--notify", help="POST newly due/overdue items to an ntfy topic URL")
     ap.add_argument("--notify-token", default="", help="Bearer token for ntfy (or SERAPH_NTFY_TOKEN env)")
@@ -411,6 +415,9 @@ def main():
 
     code_root, data_root = resolve_roots(args.root, args.data_dir)
     root = data_root
+    if args.where:
+        print(data_root)
+        return
     days = args.days
     if args.today:
         today = parse_date(args.today)
@@ -617,6 +624,7 @@ def main():
         ("Blocked steps", blocked),
     ):
         out += [f"## {title}", ""] + (rows or ["- nothing"]) + [""]
+    root.mkdir(parents=True, exist_ok=True)
     (root / "now.md").write_text("\n".join(out), encoding="utf-8")
     if plans_dir.is_dir():
         subprocess.run(

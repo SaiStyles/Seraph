@@ -36,12 +36,14 @@ These are defaults, not a cage. If a rule doesn't fit the moment, break it and s
 | `tests/` | known-answer questions that prove research and verify work | yes |
 | `reports/`, `research_notes/` | why the project is built this way | no, private |
 
+The private files (`USER.md`, `life/`, `docs/`, `plans/`, `now.md`, `keep-out.txt`) live in the user's data folder, not in the code: `~/.seraph` by default, or wherever `SERAPH_DATA_DIR` or a `.seraph-data` file points. A code folder that already holds `USER.md` is its own data folder. `python3 -I _tools/now.py --where` prints it. A path to a private file means the data folder, whatever `../` it starts with; a path to `_shared/`, `_templates/`, `_tools/`, `_meta/`, `commons/` or `setup/` means the code folder. Use full paths when they differ.
+
 ## Route by what just happened
 
 | If | Go to | Then stop at |
 |---|---|---|
 | a quick question with nothing to keep or track | just answer, from cards if it is about the user | the answer |
-| `USER.md` does not exist | [setup](setup/CONTEXT.md); if the user came with a need, help with it first and ask setup's questions along the way | its check |
+| `USER.md` does not exist in the data folder | [setup](setup/CONTEXT.md); if the user came with a need, help with it first and ask setup's questions along the way | its check |
 | the user brings something new (a trip, a car, a problem), or mentions a dated one in passing (offer first) | copy `_templates/plan/` to `plans/<yyyy-mm-slug>/`, then `01_intake/CONTEXT.md` in the copy | the intake check |
 | the user continues something | `plans/_index.md`, then that plan's `CONTEXT.md`: its `status:` names the stage, per [the pipeline](CONTEXT.md) | that stage's check |
 | the user asks about their own facts | only the `life/` or `docs/` cards needed | answer, citing the card |
@@ -50,4 +52,4 @@ These are defaults, not a cage. If a rule doesn't fit the moment, break it and s
 
 ## The one rule
 
-Nothing moves to the next stage until the last one's check passes. Private folders may live outside this repo via `SERAPH_DATA_DIR`. Every other rule lives in `_shared/`: [sources](_shared/sources-policy.md), [privacy](_shared/privacy.md), [size and risk](_shared/size-and-risk.md), [voice](_shared/voice.md).
+Nothing moves to the next stage until the last one's check passes. Every other rule lives in `_shared/`: [sources](_shared/sources-policy.md), [privacy](_shared/privacy.md), [size and risk](_shared/size-and-risk.md), [voice](_shared/voice.md).
