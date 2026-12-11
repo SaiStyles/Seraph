@@ -22,6 +22,7 @@ PUBLIC_ROOT_FILES = (
     "CONTEXT.md",
     "LICENSE",
     "README.md",
+    "ARCHITECTURE.md",
     "SECURITY.md",
     "CONTRIBUTING.md",
     ".gitignore",
