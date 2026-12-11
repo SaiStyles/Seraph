@@ -3,6 +3,7 @@ Final URL: https://revisedacts.lawreform.ie/eli/1998/act/30/section/13/revised/e
 Fetched: 2026-12-09
 Publisher: Law Reform Commission (Ireland), Revised Acts
 SHA256: c22708b2b7fb27ef5749da0ad1efb78898f7c3e396f0b1a8c4ad3382f15bb4ec
+Text-SHA256: a1b497874436e7ba299cba84baaf1ddfcefd7739135a0d2a027846f6a56019f5
 
 Revised Acts
 Introduction

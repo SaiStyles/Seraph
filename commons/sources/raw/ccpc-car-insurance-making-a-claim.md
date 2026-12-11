@@ -3,6 +3,7 @@ Final URL: https://www.ccpc.ie/manage-your-money/day-to-day-finances/insurance/c
 Fetched: 2026-12-09
 Publisher: Competition and Consumer Protection Commission (Ireland)
 SHA256: 7980b8c84e3ba9752fc0c635e1233057f16dab87ccc73d9d5b813e9ed77d3791
+Text-SHA256: 9f6a4078dd75921c46df357e8d2bd8c21962b9ddd72eb3a9f51a703eb3be55b1
 
 Skip to Content
 SearchMenu

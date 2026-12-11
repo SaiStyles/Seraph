@@ -3,6 +3,7 @@ Final URL: https://www2.hse.ie/conditions/neck-pain/
 Fetched: 2026-12-09
 Publisher: Health Service Executive (Ireland)
 SHA256: 94a3b6e90d46a7f8f20d1ae3570944fc87f52a5345a0442cde735750d9fabd13
+Text-SHA256: 89f3ee69601bab0774bb63c5ce49cad5359189496c18943649218e7b8771c5a2
 
 HSE Health App
 Health Service Executive

@@ -3,6 +3,7 @@ Final URL: https://www.gesetze-im-internet.de/kschg/__1a.html
 Fetched: 2026-12-09
 Publisher: Bundesministerium der Justiz (gesetze-im-internet.de)
 SHA256: d2323201cb10420417d14011ace560d511d35dfc37425815c09584abf40fe46f
+Text-SHA256: fa60568e1f4b7d971c769f600dbd54981a5b6c2137aa784af9c94c8a6dcef982
 
 zurück
 weiter

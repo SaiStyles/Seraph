@@ -3,6 +3,7 @@ Final URL: https://www.irishstatutebook.ie/eli/1973/act/4/section/6/enacted/en/h
 Fetched: 2026-12-09
 Publisher: Irish Statute Book
 SHA256: 3975ce5d49388139b6372c3340cea8c101d5b6f249d3df1addfa48c01520be54
+Text-SHA256: edd50ef4ff2237d6283d6fe9011f97b6694abc0b1f1dea188e85c8cd9176d6bf
 
 Skip to content
 Disclaimer

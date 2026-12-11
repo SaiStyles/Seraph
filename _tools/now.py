@@ -125,7 +125,7 @@ def add_years(d, years):
 
 
 def expand_recurring_dates(start, recurs, until, today, soon, paid_dates=None):
-    """Expand recurring schedule occurrences in [today-31d, soon] without an arbitrary iteration cap."""
+    """Expand unpaid recurring occurrences (lookback 365d for unpaid obligations, up to soon)."""
     rec = str(recurs or "").strip().lower()
     paid = set(paid_dates or ())
     if not rec or rec == "none":
@@ -137,7 +137,7 @@ def expand_recurring_dates(start, recurs, until, today, soon, paid_dates=None):
     end = min(soon, until) if until else soon
     if start > end:
         return []
-    floor = today - dt.timedelta(days=31)
+    floor = today - dt.timedelta(days=365)
     if rec == "weekly":
         k = max(0, ((floor - start).days // 7) - 1) if floor > start else 0
     elif rec == "monthly":
@@ -208,6 +208,7 @@ def write_ics(path, events, today):
     for ev in sorted(events, key=lambda x: (x[0], x[1])):
         d, uid_seed, summary, desc = ev[:4]
         rrule = ev[4] if len(ev) > 4 else ""
+        exdates = ev[5] if len(ev) > 5 else ()
         uid = hashlib.sha256(uid_seed.encode("utf-8")).hexdigest()[:24] + "@seraph.local"
         end_d = d + dt.timedelta(days=1)
         lines += [
@@ -219,6 +220,9 @@ def write_ics(path, events, today):
         ]
         if rrule:
             lines.append(f"RRULE:{rrule}")
+        if exdates:
+            ex_str = ",".join(ed.strftime("%Y%m%d") for ed in sorted(exdates))
+            lines.append(f"EXDATE;VALUE=DATE:{ex_str}")
         lines += [
             f"SUMMARY:{ics_escape(summary)}",
             f"DESCRIPTION:{ics_escape(desc)}",
@@ -394,16 +398,16 @@ def main():
                 rrule = ""
                 if is_recurring:
                     rrule = f"FREQ={rec.upper()}" + (f";UNTIL={until.strftime('%Y%m%d')}" if until else "")
-                ics_events.append((d, f"step:{rel}", f"{desc} ({slug})", f"Seraph step: {rel}", rrule))
+                ics_events.append((d, f"step:{rel}", f"{desc} ({slug})", f"Seraph step: {rel}", rrule, paid_dates if is_recurring else ()))
                 occ_dates = expand_recurring_dates(d, rec, until, today, soon, paid_dates=paid_dates) if is_recurring else ([d] if d not in paid_dates else [])
                 for occ in occ_dates:
                     if occ < today:
                         overdue.append((occ, f"- {occ} {line}"))
-                        notify_items.append((f"{rel}|{occ.isoformat()}|due", occ, f"Overdue: {desc} ({slug})"))
+                        notify_items.append((f"{rel}|{occ.isoformat()}", occ, f"Overdue: {desc} ({slug})"))
                     elif occ <= soon:
                         due.append((occ, f"- {occ} {line}"))
                         if occ == today:
-                            notify_items.append((f"{rel}|{occ.isoformat()}|due", occ, f"Due today: {desc} ({slug})"))
+                            notify_items.append((f"{rel}|{occ.isoformat()}", occ, f"Due today: {desc} ({slug})"))
                         elif occ <= lead_soon:
                             notify_items.append((f"{rel}|{occ.isoformat()}|lead", occ, f"Due {occ}: {desc} ({slug})"))
             # Optional money fields
@@ -470,7 +474,7 @@ def main():
     for title, rows in (
         ("Overdue", [r for _, r in sorted(overdue)]),
         (f"Due in the next {days} days", [r for _, r in sorted(due)]),
-        ("Open at intake", intake_open),
+        ("Open plans (before active)", intake_open),
         (f"Money ahead (next {days} days)", money_rows),
         ("Documents expiring within 90 days", [r for _, r in sorted(expiring)]),
         ("Stale: verify again before relying on it", stale),

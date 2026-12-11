@@ -20,6 +20,7 @@ negation. Keep-out phrases (_meta/keep-out.txt, one per line, whole words, any c
 outside sources/raw/ and _meta/, frontmatter included. --show-cuts lists what every cut drops.
 """
 import bisect
+import hashlib
 import unicodedata
 import re
 import sys
@@ -90,16 +91,17 @@ def match_in_order(pieces, haystack):
 
 def strip_raw_headers(text):
     """Strip fetch.py metadata header block so quotes cannot match URL/Publisher/SHA256 headers."""
-    lines = text.splitlines()
+    text = text.replace("\r\n", "\n")
+    lines = text.splitlines(keepends=True)
     if not lines:
         return text, {}
     headers = {}
     idx = 0
     while idx < len(lines):
-        ln = lines[idx]
+        ln = lines[idx].rstrip("\r\n")
         if not ln.strip():
             if headers:
-                return "\n".join(lines[idx + 1:]), headers
+                return "".join(lines[idx + 1:]), headers
             break
         m = re.match(r"^([A-Za-z0-9_ -]+):\s*(.*)$", ln)
         if not m:
@@ -109,11 +111,15 @@ def strip_raw_headers(text):
     return text, {}
 
 
-def check_raw_headers(key, headers):
+def is_user_pasted(headers):
+    return headers.get("provenance", "").lower() == "pasted-by-user" or headers.get("saved", "").lower() == "by hand"
+
+
+def check_raw_headers(key, headers, body_text):
     if not headers:
-        problems.append(f"sources/raw/{key}: missing provenance header block (URL / Fetched / SHA256 or Provenance: pasted-by-user)")
+        problems.append(f"sources/raw/{key}: missing provenance header block (URL / Fetched / Text-SHA256 or Provenance: pasted-by-user)")
         return
-    if headers.get("provenance", "").lower() == "pasted-by-user":
+    if is_user_pasted(headers):
         return
     url = headers.get("url", "")
     if not re.match(r"^https?://\S+$", url, re.I):
@@ -124,6 +130,13 @@ def check_raw_headers(key, headers):
     sha = headers.get("sha256", "")
     if not re.fullmatch(r"[0-9a-fA-F]{64}", sha):
         problems.append(f"sources/raw/{key}: missing or invalid 64-hex `SHA256:` header")
+    tsha = headers.get("text-sha256", "")
+    if not re.fullmatch(r"[0-9a-fA-F]{64}", tsha):
+        problems.append(f"sources/raw/{key}: missing or invalid 64-hex `Text-SHA256:` header")
+    else:
+        actual = hashlib.sha256(body_text.encode("utf-8")).hexdigest()
+        if actual.lower() != tsha.lower():
+            problems.append(f"sources/raw/{key}: `Text-SHA256` does not match saved body text (file was edited after fetch)")
 
 
 def load_sources(root):
@@ -142,7 +155,7 @@ def load_sources(root):
     for key, path in files.items():
         raw_text = path.read_text(encoding="utf-8-sig", errors="replace")
         text, headers = strip_raw_headers(raw_text)
-        check_raw_headers(key, headers)
+        check_raw_headers(key, headers, text)
         paras = []
         for line in text.splitlines():
             m = re.match(rf"\s*(?:\*\*)?\[({TIME})\](?:\*\*)?\s*(.*)", line)

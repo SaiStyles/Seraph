@@ -3,6 +3,7 @@ Final URL: https://www.gov.uk/foreign-travel-advice/indonesia/entry-requirements
 Fetched: 2026-12-09
 Publisher: UK Foreign, Commonwealth & Development Office
 SHA256: 4c17fdf50830a08a48e4c6d24520445681377d3d965fb571cb5123720b204173
+Text-SHA256: 27aac07231b1d80b0fe7c93cd4e20951d18281fbcc7bafc8c73b090288ac65ed
 
 Cookies on GOV.UK
 We use some essential cookies to make this website work.

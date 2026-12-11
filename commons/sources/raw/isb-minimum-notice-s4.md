@@ -3,6 +3,7 @@ Final URL: https://www.irishstatutebook.ie/eli/1973/act/4/section/4
 Fetched: 2026-12-09
 Publisher: Irish Statute Book
 SHA256: 33917d2845507b701d54a27f16b0be30a942657c9ff3e9b37dd25505d0c06be8
+Text-SHA256: 2b23bbc7f61bb704fa1c2566549f15f1ec2c47fad27dfc671d64762696d5eeee
 
 Skip to content
 Disclaimer

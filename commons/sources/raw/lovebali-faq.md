@@ -3,6 +3,7 @@ Final URL: https://lovebali.baliprov.go.id/faq
 Fetched: 2026-12-09
 Publisher: Bali Provincial Government
 SHA256: 613ce04c2776533bb0222981f54291c785272507912b694a0eedf3e582879a68
+Text-SHA256: 0e8371325daf9cf4ac69425e20d8c9d5b873459fb2723ecca764619c7258b929
 
 FAQ
 Home

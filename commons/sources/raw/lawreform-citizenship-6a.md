@@ -3,6 +3,7 @@ Final URL: https://revisedacts.lawreform.ie/eli/1956/act/26/section/6A/revised/e
 Fetched: 2026-12-09
 Publisher: Law Reform Commission (Revised Acts)
 SHA256: a1dd6c98928401df4d7d6ac09e012008e55f002183b4166108fa13ea6c92d1ea
+Text-SHA256: c1b57d9e39a9dee0c0d4eda2cc3865a4d6301ecd9d608efff122f2a08ce75b9a
 
 Revised Acts
 Introduction

@@ -3,6 +3,7 @@ Final URL: https://www.gesetze-im-internet.de/estg/__68.html
 Fetched: 2026-12-09
 Publisher: Bundesministerium der Justiz (gesetze-im-internet.de)
 SHA256: 5641c547c5d2b98287aa012314a5de3daac1dfd489a471ad00c33c3e8c75069c
+Text-SHA256: d77473800e1544919fcfb76b958702adda00c563a78522a5b3d877cc1281d921
 
 zurück
 weiter

@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 -I ../_tools/check.py --hook --agent antigravity",
+            "command": "python3 -I \"${PLUGIN_ROOT:-..}/_tools/check.py\" --hook --agent antigravity",
             "timeout": 15
           }
         ]
@@ -18,7 +18,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 -I ../_tools/check.py --hook --agent antigravity",
+            "command": "python3 -I \"${PLUGIN_ROOT:-..}/_tools/check.py\" --hook --agent antigravity",
             "timeout": 15
           }
         ]
@@ -27,7 +27,7 @@
     "Stop": [
       {
         "type": "command",
-        "command": "python3 -I ../_tools/check.py --hook --agent antigravity",
+        "command": "python3 -I \"${PLUGIN_ROOT:-..}/_tools/check.py\" --hook --agent antigravity",
         "timeout": 15
       }
     ]

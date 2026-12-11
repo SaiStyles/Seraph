@@ -3,6 +3,7 @@ Final URL: https://www.courts.ie/guides/understanding-personal-injuries
 Fetched: 2026-12-09
 Publisher: Courts Service of Ireland
 SHA256: cd602b36bb5bdb088c2d08920f0d61b58daa920fb0a048283874dfc26cfa75f0
+Text-SHA256: 90de1309786a532c34bb7839cd2b41285528b498393e0bb18fd7b75e37f9de05
 
 Skip to main content
 Home

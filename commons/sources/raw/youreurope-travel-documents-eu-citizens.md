@@ -3,6 +3,7 @@ Final URL: https://europa.eu/youreurope/citizens/travel/entry-exit/eu-citizen/in
 Fetched: 2026-12-09
 Publisher: European Union (Your Europe)
 SHA256: 79cc4e4c91e4fead130627d9147a26cd0f998d69b93252f50cd488ecb08018f6
+Text-SHA256: 1d63e3cd614d70bc29ad42dc12bfcfcb44f0f439c2edf75f942d2120943487e3
 
 enEnglish
 Available languages

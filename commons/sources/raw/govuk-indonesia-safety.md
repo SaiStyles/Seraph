@@ -3,6 +3,7 @@ Final URL: https://www.gov.uk/foreign-travel-advice/indonesia/safety-and-securit
 Fetched: 2026-12-09
 Publisher: UK Foreign, Commonwealth & Development Office
 SHA256: b1706586d5532ec1465fe649cc81593f2e96c0b94b7b61f29196ba0e12ebde19
+Text-SHA256: a83c88ef1ad0e88790da9f932544d7b300e3e46912ee14c7e23bc04368cffd92
 
 Cookies on GOV.UK
 We use some essential cookies to make this website work.

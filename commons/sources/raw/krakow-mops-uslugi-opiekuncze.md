@@ -3,6 +3,7 @@ Final URL: https://bip.krakow.pl/uslugi/MOPS-6
 Fetched: 2026-12-09
 Publisher: Miejski Ośrodek Pomocy Społecznej w Krakowie (BIP)
 SHA256: 7db75dfab50f21b1f634fb320e682f946bcccac69c1a8bfbd146c990583cdf88
+Text-SHA256: 19a67cd347dc3c740b5eb429072c3ebc367dfde7b5124086d959b2f94b8a1108
 
 Używamy plików cookie, aby poprawić jakość przeglądania oraz analizować ruch na stronie. Szczegółowe informacje w
 polityce prywatności. Klikając "Tak", akceptujesz te warunki.

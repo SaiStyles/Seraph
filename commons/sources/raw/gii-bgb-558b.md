@@ -3,6 +3,7 @@ Final URL: https://www.gesetze-im-internet.de/bgb/__558b.html
 Fetched: 2026-12-09
 Publisher: Bundesministerium der Justiz (gesetze-im-internet.de)
 SHA256: 147d1573f3748dab6ff5a5c085daf6fe6d0a2778ca0201455fcb27c5483e1c44
+Text-SHA256: 7e5af47fa79d05916e909f4ab3914926378e2d90b96db557a77739855727b7df
 
 zurück
 weiter

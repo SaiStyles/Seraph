@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 -I _tools/check.py --hook --agent gemini",
+            "command": "python3 -I \"${GEMINI_PROJECT_DIR:-.}/_tools/check.py\" --hook --agent gemini",
             "timeout": 15
           }
         ]
@@ -18,7 +18,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 -I _tools/check.py --hook --agent gemini",
+            "command": "python3 -I \"${GEMINI_PROJECT_DIR:-.}/_tools/check.py\" --hook --agent gemini",
             "timeout": 15
           }
         ]
@@ -29,7 +29,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 -I _tools/check.py --hook --agent gemini",
+            "command": "python3 -I \"${GEMINI_PROJECT_DIR:-.}/_tools/check.py\" --hook --agent gemini",
             "timeout": 15
           }
         ]

@@ -1,9 +1,13 @@
 {
   "name": "seraph",
   "version": "2.0.0",
+  "author": {
+    "name": "Sai Prasad A S",
+    "url": "https://github.com/SaiStyles"
+  },
   "description": "Personal life-admin harness for your AI agent: plain files you own, quote-verified official rules, community playbooks, and zero-secret privacy. Built for real-world life events, not coding projects.",
   "skills": [
-    ".agents/skills/seraph"
+    "./.agents/skills/seraph"
   ],
   "hooks": "./hooks/hooks.json",
   "mcpServers": {

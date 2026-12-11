@@ -3,6 +3,7 @@ Final URL: https://setkab.go.id/en/govt-introduces-new-regulations-on-carrying-c
 Fetched: 2026-12-09
 Publisher: Cabinet Secretariat of the Republic of Indonesia
 SHA256: 70c3ef9831dd036da96b6d3124533cb4588c78972d1dc93c5565aedb47ee0431
+Text-SHA256: 11c466094d8c6dbb5f304797cc5921f177f65d5af04f18815b50f495fd5d852f
 
 HOME
 PROFILE

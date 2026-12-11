@@ -3,6 +3,7 @@ Final URL: https://www.imigrasi.go.id/faq/visa?lang=en-US
 Fetched: 2026-12-09
 Publisher: Directorate General of Immigration, Indonesia
 SHA256: 8ace721b7facb4cc2ea29909b41d4284a5b8e33aa726cb99f637663833efa375
+Text-SHA256: 9d272423815cee13fb64d9fca91444475ca0e140f9b9fd1410c6572df3a3e542
 
 Official Website of the Immigration of the Republic of Indonesia
 The Directorate General of Immigration is an Echelon I Unit under the Ministry of Immigration and Corrections

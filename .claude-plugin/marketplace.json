@@ -1,5 +1,9 @@
 {
   "name": "seraph-marketplace",
+  "owner": {
+    "name": "Sai Prasad A S",
+    "url": "https://github.com/SaiStyles"
+  },
   "description": "Seraph — personal life-admin harness for your AI agent",
   "plugins": [
     {

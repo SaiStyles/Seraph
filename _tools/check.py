@@ -55,7 +55,7 @@ VALID_FLOWS = {"in", "out"}
 VALID_RECURS = {"none", "weekly", "monthly", "yearly"}
 
 URL_RE = re.compile(r"https?://\S+", re.I)
-ZERO_WIDTH_RE = re.compile(r"[\u200b\u200c\u200d\ufeff\u00ad]")
+ZERO_WIDTH_RE = re.compile(r"[\u200b\u200c\u200d\u2060\ufeff\u00ad]")
 FILL_MARKER_RE = re.compile(r"\[FILL:[^\]]*\]", re.I)
 IBAN_LENGTHS = {
     "AD": 24, "AE": 23, "AL": 28, "AT": 20, "AZ": 28, "BA": 20, "BE": 16, "BG": 22,
@@ -69,20 +69,20 @@ IBAN_LENGTHS = {
     "SC": 31, "SD": 18, "SE": 24, "SI": 19, "SK": 24, "SM": 27, "ST": 25, "SV": 28,
     "TL": 23, "TN": 24, "TR": 26, "UA": 29, "VA": 22, "VG": 24, "XK": 20,
 }
-IBAN_RE = re.compile(r"(?<![A-Za-z0-9])([A-Za-z]{2}\d{2}(?:[\s.-]*[A-Za-z0-9]){11,30})(?![A-Za-z0-9])")
+IBAN_RE = re.compile(r"(?<![A-Za-z0-9])([A-Za-z]{2}\d{2}(?:[\s./_-]*[A-Za-z0-9]){11,30})(?![A-Za-z0-9])")
 AADHAAR_CTX_RE = re.compile(
-    r"\b(?:aadhaa?r|uidai)\b[^\n]{0,25}?([2-9]\d{3}[\s.-]*\d{4}[\s.-]*\d{4})(?![\dA-Za-z])",
+    r"(?:\b(?:aadhaa?r|uidai|uid)\b|आधार)[^\n]*?([2-9]\d{3}[\s.-]*\d{4}[\s.-]*\d{4})(?![\dA-Za-z])",
     re.I,
 )
 CARD_RE = re.compile(
-    r"(?<![+\dA-Za-z])((?:4\d{3}|5[1-5]\d{2}|222[1-9]|22[3-9]\d|2[3-6]\d{2}|27[01]\d|2720|3[47]\d{2}|6011|65\d{2})(?:[\s.-]*\d){11,15})(?![\dA-Za-z])"
+    r"(?<![+\dA-Za-z])((?:4\d{3}|5[1-5]\d{2}|222[1-9]|22[3-9]\d|2[3-6]\d{2}|27[01]\d|2720|3[47]\d{2}|6011|65\d{2})(?:[\s./-]*\d){11,15})(?![\dA-Za-z])"
 )
 CARD13_CTX_RE = re.compile(
-    r"\b(?:card|visa|credit|debit|kreditkarte)\b[^\n]{0,25}?(4(?:[\s.-]*\d){12})(?![\dA-Za-z])",
+    r"\b(?:card|visa|credit|debit|kreditkarte)\b[^\n]{0,40}?(4(?:[\s./-]*\d){12})(?![\dA-Za-z])",
     re.I,
 )
 SSN_CTX_RE = re.compile(
-    r"\b(?:ssn|social[ \t]+security(?:\s*(?:no|num|number|#))?)\b[^\n]{0,20}?"
+    r"\b(?:ssn|social[ \t]+security(?:\s*(?:no|num|number|#))?)\b[^\n]*?"
     r"(?!000|666|9\d\d)(\d{3})[\s.-]?(?!00)(\d{2})[\s.-]?(?!0000)(\d{4})(?![\dA-Za-z])",
     re.I,
 )
@@ -96,12 +96,13 @@ PRIVKEY_RE = re.compile(
     r"\b(?:AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{20,}|"
     r"sk[_-](?:live|test|proj|ant)[_-][A-Za-z0-9_-]{16,}|"
     r"xox[baprs]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{35})\b|"
-    r"\baws_secret_access_key\b\s*[:=]\s*['\"]?[A-Za-z0-9/+=]{40}['\"]?",
+    r"\b(?:aws_secret_access_key|aws[ \t]+secret(?:[ \t]+(?:access[ \t]+)?key)?)\b\s*[:=]\s*['\"]?[A-Za-z0-9/+=]{32,}['\"]?",
     re.I,
 )
 CONTEXT_ID_RE = re.compile(
-    r"\b(?:passport(?:[ \t]*(?:no|num|number|#))?|reisepass(?:nummer|-?nr)?|pass(?:nummer|-?nr)|"
-    r"ausweis(?:nummer|-?nr)|personalausweis(?:nummer|-?nr)?|numer[ \t]+paszportu|paszport|"
+    r"\b(?:passport(?:[ \t]*(?:no|num|number|#))?|reisepass(?:nummer|[ \t-]*nr\.?)?|pass(?:nummer|[ \t-]*nr\.?)|"
+    r"ausweis(?:nummer|[ \t-]*nr\.?)|personalausweis(?:nummer|[ \t-]*nr\.?)?|"
+    r"numer[ \t]+paszportu|paszport|nr\.?[ \t]+dowodu[ \t]+osobistego|"
     r"national[ \t]+id|steuer-?id|steuernummer|tax[ \t]+id)\b"
     r"[^\n]{0,20}?(?::|=|#|\bno\.?|\bnr\.?|[ \t])[ \t]*([A-Z0-9][A-Z0-9-]{5,18})\b",
     re.I,
@@ -133,7 +134,7 @@ VERHOEFF_P = (
 
 
 def valid_iban(raw):
-    s = re.sub(r"[\s.-]+", "", raw).upper()
+    s = re.sub(r"[\s./_-]+", "", raw).upper()
     if not (15 <= len(s) <= 34) or not re.fullmatch(r"[A-Z]{2}\d{2}[A-Z0-9]+", s):
         return False
     expected_len = IBAN_LENGTHS.get(s[:2])
@@ -155,7 +156,7 @@ def valid_verhoeff(raw):
 
 
 def valid_luhn(raw, allow_13=False):
-    digits = re.sub(r"[\s.-]+", "", raw)
+    digits = re.sub(r"[\s./-]+", "", raw)
     if not digits.isdigit():
         return False
     if digits.startswith(("34", "37")):
@@ -219,13 +220,13 @@ def scan_raw_secrets(text):
     if PRIVKEY_RE.search(normed):
         found.append("private key or API token")
     cleaned = FILL_MARKER_RE.sub(" ", PLACEHOLDER.sub(" ", normed))
+    no_urls = URL_RE.sub(" ", cleaned)
     if any(valid_iban(m.group(1)) for m in IBAN_RE.finditer(cleaned)):
         found.append("IBAN")
-    if any(valid_luhn(m.group(1)) for m in CARD_RE.finditer(cleaned)) or any(
-        valid_luhn(m.group(1), allow_13=True) for m in CARD13_CTX_RE.finditer(cleaned)
+    if any(valid_luhn(m.group(1)) for m in CARD_RE.finditer(no_urls)) or any(
+        valid_luhn(m.group(1), allow_13=True) for m in CARD13_CTX_RE.finditer(no_urls)
     ):
         found.append("payment card number")
-    no_urls = URL_RE.sub(" ", cleaned)
     if SSN_CTX_RE.search(no_urls):
         found.append("US SSN")
     if PAN_UPPER_RE.search(no_urls) or PAN_CTX_RE.search(no_urls):
@@ -249,7 +250,11 @@ def scan_raw_secrets(text):
 def check_raw_secrets_text(rel, text, violations):
     if rel.startswith(("_tools/", "_templates/", "_archive/", "tests/", "reports/", "research_notes/")):
         return
+    is_public_raw = rel.startswith("commons/sources/raw/")
     for kind in scan_raw_secrets(text):
+        # Official government fee pages routinely publish the authority's own IBAN; only flag private keys/personal IDs there.
+        if is_public_raw and kind in ("IBAN", "payment card number"):
+            continue
         violations.append((
             "R-PRIV-03",
             rel,
@@ -381,9 +386,10 @@ def is_private_path(rel):
 
 
 def is_generated_path(rel):
-    if rel in ("now.md", "plans/_index.md"):
+    low = str(rel or "").lower()
+    if low in ("now.md", "plans/_index.md"):
         return True
-    return bool(re.match(r"^commons/(?:claims|playbooks)/[^/]+/_index\.md$", rel))
+    return bool(re.match(r"^commons/(?:claims|playbooks)/[^/]+/_index\.md$", low))
 
 
 def expected_card_type(rel):
@@ -446,21 +452,29 @@ def load_raw_source_files(root):
 
 
 def check_raw_source_provenance(path):
-    """Return None if raw source has fetched provenance (http(s) URL + Fetched + 64-hex SHA256), else reason."""
+    """Return None if raw source has verified fetched provenance (URL + Fetched + SHA256 + matching Text-SHA256), else reason."""
     try:
-        head_lines = path.read_text(encoding="utf-8-sig", errors="replace").splitlines()[:15]
+        raw = path.read_text(encoding="utf-8-sig", errors="replace").replace("\r\n", "\n")
     except OSError:
         return "unreadable source file"
-    headers = {}
-    for ln in head_lines:
+    lines = raw.splitlines(keepends=True)
+    headers, idx = {}, 0
+    body_text = None
+    while idx < len(lines):
+        ln = lines[idx].rstrip("\r\n")
         if not ln.strip():
+            if headers:
+                body_text = "".join(lines[idx + 1:])
             break
         m = re.match(r"^([A-Za-z0-9_ -]+):\s*(.*)$", ln)
-        if m:
-            headers[m.group(1).lower()] = m.group(2).strip()
-    prov = headers.get("provenance", "").lower()
-    if prov == "pasted-by-user":
-        return "source is marked `Provenance: pasted-by-user` (keep claim `not checked` until fetched/reviewed)"
+        if not m:
+            break
+        headers[m.group(1).lower()] = m.group(2).strip()
+        idx += 1
+    if headers.get("provenance", "").lower() == "pasted-by-user" or headers.get("saved", "").lower() == "by hand":
+        return "source is marked user-pasted (`Provenance: pasted-by-user`); keep claim `not checked` until fetched/reviewed"
+    if body_text is None:
+        return "raw source is missing a header block separated by a blank line"
     url = headers.get("url", "")
     if not re.match(r"^https?://\S+$", url, re.I):
         return "raw source is missing a valid `URL: http(s)://...` header"
@@ -470,6 +484,12 @@ def check_raw_source_provenance(path):
     sha = headers.get("sha256", "")
     if not re.fullmatch(r"[0-9a-fA-F]{64}", sha):
         return "raw source is missing a valid 64-hex `SHA256:` provenance header"
+    tsha = headers.get("text-sha256", "")
+    if not re.fullmatch(r"[0-9a-fA-F]{64}", tsha):
+        return "raw source is missing a valid 64-hex `Text-SHA256:` header"
+    actual = hashlib.sha256(body_text.encode("utf-8")).hexdigest()
+    if actual.lower() != tsha.lower():
+        return "`Text-SHA256` does not match saved body text (file was modified after fetch)"
     return None
 
 
@@ -611,6 +631,9 @@ def check_card(path, rel, root, violations, run_quotes_for_claim=False):
                 violations.append(("R-SCHEMA-01", rel, f"`flow: {flow or '(missing)'}` must be `in` or `out`"))
         if recurs and not PLACEHOLDER.search(recurs) and recurs not in VALID_RECURS:
             violations.append(("R-SCHEMA-01", rel, f"`recurs: {recurs}` must be one of: {', '.join(sorted(VALID_RECURS))}"))
+        for pd in as_list(front.get("paid")):
+            if not PLACEHOLDER.search(pd) and not is_valid_iso_date(pd):
+                violations.append(("R-DATE-01", rel, f"`paid:` entry `{pd}` is not YYYY-MM-DD"))
 
     # Playbook completeness
     if exp_type == "playbook":
@@ -954,13 +977,23 @@ def run_turn_mode(code_root, message="", data_root=None):
     for card, rel in iter_live_cards(code_root, droot):
         checked += 1
         scanned_paths.add(card.resolve())
-        check_raw_secrets_text(rel, card.read_text(encoding="utf-8-sig", errors="replace"), violations)
+        try:
+            text = card.read_text(encoding="utf-8-sig", errors="replace")
+        except OSError as e:
+            print(f"warning: could not read {rel}: {e}", file=sys.stderr)
+            continue
+        check_raw_secrets_text(rel, text, violations)
         check_card(card, rel, code_root, violations, run_quotes_for_claim=False)
     for f, rel in iter_secret_scan_files(code_root, droot):
         if f in scanned_paths:
             continue
         checked += 1
-        check_raw_secrets_text(rel, f.read_text(encoding="utf-8-sig", errors="replace"), violations)
+        try:
+            text = f.read_text(encoding="utf-8-sig", errors="replace")
+        except OSError as e:
+            print(f"warning: could not read {rel}: {e}", file=sys.stderr)
+            continue
+        check_raw_secrets_text(rel, text, violations)
     check_plan_statuses(droot, violations)
     check_message_promises(message, violations)
     return violations, checked
@@ -990,7 +1023,7 @@ def loop_state_path(root, session_id):
     return Path(tempfile.gettempdir()) / f"seraph-check-retries-{key}.json"
 
 
-def check_and_bump_retry(root, session_id, has_violations):
+def check_and_bump_retry(root, session_id, has_violations, violations_hash=""):
     state_file = loop_state_path(root, session_id or "default")
     now = time.time()
     if not has_violations:
@@ -1002,20 +1035,31 @@ def check_and_bump_retry(root, session_id, has_violations):
     count = 0
     try:
         data = json.loads(state_file.read_text(encoding="utf-8"))
-        if now - float(data.get("ts", 0)) <= RETRY_WINDOW_SECS:
+        prev_hash = str(data.get("hash", ""))
+        if prev_hash and violations_hash and prev_hash == violations_hash:
+            count = int(data.get("count", 0))
+        elif not prev_hash and now - float(data.get("ts", 0)) <= RETRY_WINDOW_SECS:
             count = int(data.get("count", 0))
     except (OSError, ValueError, TypeError):
         count = 0
     if count >= MAX_STOP_RETRIES:
-        return False  # cap reached; stop blocking to prevent loop
+        return False  # cap reached for this exact violation set; stop nagging until violations change
     try:
-        state_file.write_text(json.dumps({"count": count + 1, "ts": now}), encoding="utf-8")
+        state_file.write_text(json.dumps({"count": count + 1, "ts": now, "hash": violations_hash}), encoding="utf-8")
     except OSError:
         pass
     return True
 
 
-PATCH_TARGET_RE = re.compile(r"^\*\*\*\s+(?:Add|Update)\s+File:\s+(.+?)\s*$", re.M)
+PATCH_TARGET_RE = re.compile(r"^\*\*\*\s+(?:(?:Add|Update)\s+File|Move\s+to):\s+(.+?)\s*$", re.M)
+
+
+def _as_text(val):
+    if isinstance(val, str):
+        return val
+    if isinstance(val, list) and all(isinstance(x, str) for x in val):
+        return "\n".join(val)
+    return ""
 
 
 def extract_hook_files(payload):
@@ -1039,8 +1083,8 @@ def extract_hook_files(payload):
                 if isinstance(box.get(key), str) and box[key]:
                     files.append(box[key])
             for key in ("patch", "command", "input", "text"):
-                val = box.get(key)
-                if isinstance(val, str) and "*** " in val:
+                val = _as_text(box.get(key))
+                if val and "*** " in val:
                     for m in PATCH_TARGET_RE.finditer(val):
                         if m.group(1).strip():
                             files.append(m.group(1).strip())
@@ -1089,8 +1133,8 @@ def extract_hook_proposed_text(payload):
         containers.append(tc["args"])
     for box in containers:
         for key in ("Content", "content", "Replacement", "new_string", "replacement", "patch", "text", "command"):
-            val = box.get(key)
-            if isinstance(val, str) and val:
+            val = _as_text(box.get(key))
+            if val:
                 if key == "command" and "*** " not in val:
                     continue
                 chunks.append(val)
@@ -1145,13 +1189,13 @@ def _is_within(path, root):
 
 
 def is_seraph_workspace(payload, code_root, data_root):
-    """Return True only when hook metadata places the active workspace inside code_root or data_root."""
+    """Return True only when hook metadata (or non-plugin process cwd) is inside code_root or data_root."""
     candidates = extract_hook_workspaces(payload)
     if not candidates:
-        # Global plugin installs have PLUGIN_ROOT / CLAUDE_PLUGIN_ROOT set; without workspace info stay silent.
         if os.environ.get("PLUGIN_ROOT") or os.environ.get("CLAUDE_PLUGIN_ROOT"):
             return False
-        return False
+        cwd = Path.cwd()
+        return _is_within(cwd, code_root) or _is_within(cwd, data_root)
     for raw in candidates:
         p = Path(raw)
         if _is_within(p, code_root) or _is_within(p, data_root):
@@ -1165,17 +1209,23 @@ def run_pre_tool_check(code_root, data_root, file_paths, proposed_text, hook_cwd
         file_paths = [file_paths]
     if not file_paths:
         return violations
+    effective_cwd = hook_cwd
+    if effective_cwd is None and not (os.environ.get("PLUGIN_ROOT") or os.environ.get("CLAUDE_PLUGIN_ROOT")):
+        proc_cwd = Path.cwd()
+        if _is_within(proc_cwd, code_root) or _is_within(proc_cwd, data_root):
+            effective_cwd = proc_cwd
     for file_path in file_paths:
         p = Path(file_path).expanduser()
         if p.is_absolute():
             p = p.resolve()
-        elif hook_cwd:
-            if _is_within(hook_cwd, code_root) or _is_within(hook_cwd, data_root):
-                p = (data_root / p).resolve() if (data_root / p).exists() else (hook_cwd / p).resolve()
+        elif effective_cwd:
+            if _is_within(effective_cwd, code_root) or _is_within(effective_cwd, data_root):
+                cand = (effective_cwd / p).resolve()
+                p = cand if cand.exists() else ((data_root / p).resolve() if (data_root / p).exists() else cand)
             else:
-                p = (hook_cwd / p).resolve()
+                p = (effective_cwd / p).resolve()
         else:
-            # No cwd metadata + relative path: do not guess SERAPH_DATA_DIR (avoids blocking unrelated repos).
+            # No cwd metadata in global plugin mode: do not guess SERAPH_DATA_DIR.
             continue
         in_seraph_rel = resolve_file_rel(p, code_root, data_root)
         if not in_seraph_rel:
@@ -1264,7 +1314,8 @@ def _run_hook_mode_inner(code_root, agent, data_root=None):
             if agent == "antigravity":
                 print("{}")
             return 0
-        if not check_and_bump_retry(code_root, session_id, has_violations=True):
+        v_hash = hashlib.sha256(json.dumps(sorted(violations), ensure_ascii=False).encode("utf-8")).hexdigest()[:16]
+        if not check_and_bump_retry(code_root, session_id, has_violations=True, violations_hash=v_hash):
             if agent == "antigravity":
                 print("{}")
             else:
@@ -1272,15 +1323,18 @@ def _run_hook_mode_inner(code_root, agent, data_root=None):
             return 0
     elif file_paths:
         violations = []
+        eff_cwd = hook_cwd
+        if eff_cwd is None and not (os.environ.get("PLUGIN_ROOT") or os.environ.get("CLAUDE_PLUGIN_ROOT")):
+            pc = Path.cwd()
+            if _is_within(pc, code_root) or _is_within(pc, droot):
+                eff_cwd = pc
         for fp in file_paths:
             p = Path(fp).expanduser()
             if p.is_absolute():
                 target = str(p.resolve())
-            elif hook_cwd:
-                if in_seraph_ws:
-                    target = fp
-                else:
-                    target = str((hook_cwd / p).resolve())
+            elif eff_cwd:
+                cand = (eff_cwd / p).resolve()
+                target = str(cand) if cand.exists() else (fp if in_seraph_ws else str(cand))
             else:
                 continue
             f_viols, _ = run_file_mode(code_root, target, data_root=droot)

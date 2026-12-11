@@ -3,6 +3,7 @@ Final URL: https://www.gesetze-im-internet.de/pflegezg/__2.html
 Fetched: 2026-12-09
 Publisher: Bundesministerium der Justiz (gesetze-im-internet.de)
 SHA256: 753cafa4ca3f1893b6d096cbe9a6724b3799f40a5c6bc6fa08045df061a64d1b
+Text-SHA256: d9a88a352dc0b0c450612fe2f5183c58c35c12a486f165388602d4da35968018
 
 zurück
 weiter

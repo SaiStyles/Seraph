@@ -3,6 +3,7 @@ Final URL: https://www.gesetze-im-internet.de/sgb_11/__42.html
 Fetched: 2026-12-09
 Publisher: Bundesministerium der Justiz (gesetze-im-internet.de)
 SHA256: 6ede8a8f7f4dcb3af52c2bf5adb7bed8ce39d3eb158b6deefe722eadf2114d14
+Text-SHA256: 043f0b54e5c23437e16a14e1dc7f56a8f7847e86a5ab284dd2a97bdab891e0ee
 
 zurück
 weiter

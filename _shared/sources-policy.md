@@ -23,7 +23,7 @@ An agent's own web tool may return a summary instead of the page, and a quote ch
 python3 -I _tools/fetch.py <url> <key> "<publisher>"
 ```
 
-It writes `commons/sources/raw/<key>.md` with the URL, the final URL after redirects, the fetch date and the page's text. Check that the final URL is the page you meant. For a PDF, a page that needs JavaScript, or a site that refuses the script, it stops: try another official page first, then get the text another way (the user can open it and paste it), save it under the same header and add `Saved: by hand`.
+It writes `commons/sources/raw/<key>.md` with the URL, the final URL after redirects, the fetch date, `SHA256` / `Text-SHA256` hashes, and the page's text. Check that the final URL is the page you meant. For a PDF, a page that needs JavaScript, or a site that refuses the script, it stops: try another official page first, then get the text another way (the user can open it and paste it), save it under the URL/Fetched/Publisher header and add `Provenance: pasted-by-user` (never invent a hash; claims built on pasted pages stay `status: not checked` until fetched or manually reviewed).
 
 The key is short and kebab-case: `skatteverket-newborn`, `imigrasi-visa-on-arrival`. If the page is already saved and its claims have not expired, reuse it. Never fetch a URL that carries the user's details (a logged-in page, a search URL with their name).
 

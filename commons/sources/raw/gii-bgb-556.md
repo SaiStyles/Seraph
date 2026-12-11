@@ -3,6 +3,7 @@ Final URL: https://www.gesetze-im-internet.de/bgb/__556.html
 Fetched: 2026-12-09
 Publisher: Bundesministerium der Justiz (gesetze-im-internet.de)
 SHA256: c3062312a0a56bb82f9d17cab070468f33b6971daef9b0259089e4884579eaae
+Text-SHA256: df041421989f5845b967084cb7490e206ebab207857130ff9e5c6cc622afc71b
 
 zurück
 weiter

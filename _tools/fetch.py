@@ -172,12 +172,12 @@ def extract_pdf_text(body):
     except ImportError:
         sys.exit(
             "PDF source: install pypdf (`pip install pypdf`, or run without -I if in user site-packages) "
-            "to extract text automatically, or open it and save it by hand"
+            "to extract text automatically, or save the pasted text with `Provenance: pasted-by-user`"
         )
     try:
         reader = pypdf.PdfReader(io.BytesIO(body))
     except Exception as e:
-        sys.exit(f"could not read PDF ({e}): open it and save it by hand")
+        sys.exit(f"could not read PDF ({e}): save the pasted text with `Provenance: pasted-by-user`")
     chunks = []
     for idx, page in enumerate(reader.pages, start=1):
         raw_page = page.extract_text() or ""
@@ -189,7 +189,7 @@ def extract_pdf_text(body):
     if word_count < 20:
         sys.exit(
             f"PDF appears scanned or image-only ({max(word_count, 0)} words across {len(reader.pages)} page(s)): "
-            "needs OCR or an HTML official page; save it by hand"
+            "needs OCR or an HTML official page; save the pasted text with `Provenance: pasted-by-user`"
         )
     return text, len(reader.pages)
 
@@ -273,20 +273,22 @@ def main():
                 text = main_text
                 extra_headers.append("Extractor: html-main")
         if len(text.split()) < 50:
-            sys.exit(f"only {len(text.split())} words of text: the page probably needs JavaScript; save it by hand")
+            sys.exit(f"only {len(text.split())} words of text: the page probably needs JavaScript; save the pasted text with `Provenance: pasted-by-user`")
     else:
-        sys.exit(f"not HTML or PDF ({ctype or 'unknown type'}): save it by hand")
+        sys.exit(f"not HTML or PDF ({ctype or 'unknown type'}): save the pasted text with `Provenance: pasted-by-user`")
 
     dest.parent.mkdir(parents=True, exist_ok=True)
+    body_text = f"{text}\n"
     header_lines = [
         f"URL: {url}",
         f"Final URL: {final}",
         f"Fetched: {datetime.date.today()}",
         f"Publisher: {publisher}",
         f"SHA256: {hashlib.sha256(body).hexdigest()}",
+        f"Text-SHA256: {hashlib.sha256(body_text.encode('utf-8')).hexdigest()}",
         *extra_headers,
     ]
-    dest.write_text("\n".join(header_lines) + f"\n\n{text}\n", encoding="utf-8")
+    dest.write_text("\n".join(header_lines) + "\n\n" + body_text, encoding="utf-8")
     note = "" if final == url else f" (redirected to {final}: check it is the page you meant)"
     print(f"wrote {dest.relative_to(root)}: {len(text.split())} words{note}")
 

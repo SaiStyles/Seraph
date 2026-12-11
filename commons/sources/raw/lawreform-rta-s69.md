@@ -3,6 +3,7 @@ Final URL: https://revisedacts.lawreform.ie/eli/2004/act/27/section/69/revised/e
 Fetched: 2026-12-09
 Publisher: Law Reform Commission (Revised Acts)
 SHA256: d7b6a5ba3c7b757417e72f0ac492b0ba06d61603aa2f763fce6ff1e877fedeaa
+Text-SHA256: 253fc32a2c628d8554c95c6183320a86aabf6ce009358fda1e3e106b557db296
 
 Revised Acts
 Introduction

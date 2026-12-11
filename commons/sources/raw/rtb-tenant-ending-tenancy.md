@@ -3,6 +3,7 @@ Final URL: https://rtb.ie/renting/ending-a-tenancy/how-a-tenant-can-end-a-tenanc
 Fetched: 2026-12-09
 Publisher: Residential Tenancies Board
 SHA256: 2d2a8378852896db8568e4a3431d0758e39de438861a1e2e50795aa729d2ea65
+Text-SHA256: f19ff87cd093b1f60ded5487c646cc6a75ab1f049d5548b27ce08f41bffdf8dd
 
 Skip to Main Content
 Search RTB.ie

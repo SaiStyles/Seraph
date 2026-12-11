@@ -3,6 +3,7 @@ Final URL: https://www.irishstatutebook.ie/eli/1998/act/30/section/13/enacted/en
 Fetched: 2026-12-09
 Publisher: Office of the Attorney General, Ireland (Irish Statute Book)
 SHA256: 3c3436ffd1908dd9cc5354e51c3f361352efd61b349b630d0abbebee209f5b53
+Text-SHA256: 6b79cb6c36732b1e8325aa667a8fd28298668546b221b5b4220d862d3351a5d2
 
 Skip to content
 Disclaimer

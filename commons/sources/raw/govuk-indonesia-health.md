@@ -3,6 +3,7 @@ Final URL: https://www.gov.uk/foreign-travel-advice/indonesia/health
 Fetched: 2026-12-09
 Publisher: UK Foreign, Commonwealth & Development Office
 SHA256: 022b60fdf3ac03e58af115593f96ddade178be24062de0032cc082f61cdcd6f0
+Text-SHA256: be6e95f0a5bfd43a05501dd09faffbb199552735b7bb9b1df9cb001f745b2ca4
 
 Cookies on GOV.UK
 We use some essential cookies to make this website work.

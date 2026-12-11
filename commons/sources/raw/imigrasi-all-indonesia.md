@@ -3,6 +3,7 @@ Final URL: https://batam.imigrasi.go.id/berita/2025/09/arrival-passengers-at-thr
 Fetched: 2026-12-09
 Publisher: Directorate General of Immigration, Indonesia
 SHA256: 4e1808faf3eb021db0fa2ae52f950975c3c42cc3d2cababb70cdcdbbc7758236
+Text-SHA256: bee081c56141771fbf0076fec570e92c77824b4775aaa4826234baed830dbe93
 
 Jl. Engku Putri No.3, Batam - 29461
 0811 700 2019

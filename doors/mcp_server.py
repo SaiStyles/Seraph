@@ -126,14 +126,24 @@ class SeraphEngine:
 
     def write_card(self, rel_path, content):
         target, rel_norm = self._safe_resolve(rel_path, write=True)
-        if re.match(r"^plans/[^/]+/CONTEXT\.md$", rel_norm, re.I) and target.is_file():
-            old_front, _ = seraph_check.parse_front(target.read_text(encoding="utf-8-sig", errors="replace"))
+        if re.match(r"^plans/[^/]+/CONTEXT\.md$", rel_norm, re.I):
             new_front, _ = seraph_check.parse_front(content)
-            old_st = str((old_front or {}).get("status", "")).strip().lower()
             new_st = str((new_front or {}).get("status", "")).strip().lower()
-            if old_st and new_st and old_st != new_st:
+            if target.is_file():
+                old_front, _ = seraph_check.parse_front(target.read_text(encoding="utf-8-sig", errors="replace"))
+                old_st = str((old_front or {}).get("status", "")).strip().lower()
+                if old_st:
+                    if new_st != old_st:
+                        raise SeraphSecurityError(
+                            f"cannot change or drop plan status `{old_st}` -> `{new_st or '(missing)'}` via write_card; use advance_stage"
+                        )
+                elif new_st and new_st != "intake":
+                    raise SeraphSecurityError(
+                        f"cannot set plan status `{new_st}` via write_card; use advance_stage"
+                    )
+            elif new_st and new_st != "intake":
                 raise SeraphSecurityError(
-                    f"cannot change plan status `{old_st}` -> `{new_st}` via write_card; use advance_stage"
+                    f"new plan must start at `status: intake`, not `{new_st}`; use advance_stage"
                 )
         violations = []
         seraph_check.check_raw_secrets_text(rel_norm, content, violations)

@@ -3,6 +3,7 @@ Final URL: https://www.gesetze-im-internet.de/sgb_11/__45b.html
 Fetched: 2026-12-09
 Publisher: Bundesministerium der Justiz (gesetze-im-internet.de)
 SHA256: 5c8c238066100a80513744293feb1c47612a8fdd1cb51a5d6567fe25b51e0e78
+Text-SHA256: 32539e45991824d6e102d4ff0648d71b7580b719ca32dfa34390f13471079afc
 
 zurück
 weiter

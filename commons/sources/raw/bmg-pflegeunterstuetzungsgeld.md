@@ -3,6 +3,7 @@ Final URL: https://www.bundesgesundheitsministerium.de:443/service/begriffe-von-
 Fetched: 2026-12-09
 Publisher: Bundesministerium für Gesundheit
 SHA256: 10ce3a27a19abca0b52d7304e695e3e9b0c8a8e6c569bab7a9788f3ef7120021
+Text-SHA256: fe0a6369b02cd94dd02a67ad3ae38c48b393e0e4d87b208ee390a2dc104e666b
 
 Logo Bundesministerium für Gesundheit (BMG)
 Pflegeunterstützungsgeld als Entgeltersatzleistung

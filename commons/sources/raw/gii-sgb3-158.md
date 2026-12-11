@@ -3,6 +3,7 @@ Final URL: https://www.gesetze-im-internet.de/sgb_3/__158.html
 Fetched: 2026-12-09
 Publisher: Bundesministerium der Justiz (gesetze-im-internet.de)
 SHA256: b9d96412878e5754559d4f1cdef0f3f8eb4e85bdc2b3a9cb5a7c691b458e8bf4
+Text-SHA256: 9bd05a6fb7b7befbd48e65484e5003cf1f14c0181e3c92bc084db04ba84ce2b8
 
 zurück
 weiter

@@ -3,6 +3,7 @@ Final URL: https://rtb.ie/renting/rights-responsibilities/security-deposits/
 Fetched: 2026-12-09
 Publisher: Residential Tenancies Board
 SHA256: 8c8b29e72e162582574d0351b9653199e03512d69a85eaf7bed7d87c92c6ab1b
+Text-SHA256: 07f54f7a346b6f6c4a7b55a03fb9b29dbefeeff4599d136fe834fb0bef690411
 
 Skip to Main Content
 Search RTB.ie

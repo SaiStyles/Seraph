@@ -3,6 +3,7 @@ Final URL: https://www.gesetze-im-internet.de/sgb_5/__39c.html
 Fetched: 2026-12-09
 Publisher: Bundesministerium der Justiz (gesetze-im-internet.de)
 SHA256: ad8b7c5e222d3f33b23f0d67ece039ee122b5416fbca42b6215a5334135e441c
+Text-SHA256: cda4b3146e36580bd9b1ad763eeaf322edee27865871be7a45c4de70bdc115e3
 
 zurück
 weiter
