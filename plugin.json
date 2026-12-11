@@ -1,0 +1,17 @@
+{
+  "name": "seraph",
+  "displayName": "Seraph",
+  "version": "2.0.0",
+  "description": "Personal life-admin navigator: plain files you own, quote-verified official rules, community playbooks, and zero-secret privacy.",
+  "author": {
+    "name": "Sai Prasad A S",
+    "url": "https://github.com/SaiStyles"
+  },
+  "homepage": "https://github.com/SaiStyles/Seraph",
+  "repository": "https://github.com/SaiStyles/Seraph",
+  "suggestedPrompts": [
+    "What is due or coming up in my plans?",
+    "Check the official rules for a life event I am dealing with",
+    "Set up my Seraph profile and document pointers"
+  ]
+}

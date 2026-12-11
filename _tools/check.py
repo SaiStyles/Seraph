@@ -901,21 +901,78 @@ def extract_hook_proposed_text(payload):
     return "\n".join(chunks)
 
 
-def run_pre_tool_check(code_root, data_root, file_path, proposed_text):
+def extract_hook_workspaces(payload):
+    paths = []
+    for key in ("workspacePaths", "workspace_paths", "workspaceRoots", "workspace_roots"):
+        val = payload.get(key)
+        if isinstance(val, list):
+            for item in val:
+                if isinstance(item, str) and item.strip():
+                    paths.append(item.strip())
+    for key in ("cwd", "workingDirectory", "working_directory", "project_dir", "projectDir"):
+        val = payload.get(key)
+        if isinstance(val, str) and val.strip():
+            paths.append(val.strip())
+    return paths
+
+
+def extract_hook_cwd(payload):
+    for key in ("cwd", "workingDirectory", "working_directory", "project_dir", "projectDir"):
+        val = payload.get(key)
+        if isinstance(val, str) and val.strip():
+            return Path(val.strip()).expanduser()
+    for key in ("workspacePaths", "workspace_paths", "workspaceRoots", "workspace_roots"):
+        val = payload.get(key)
+        if isinstance(val, list):
+            for item in val:
+                if isinstance(item, str) and item.strip():
+                    return Path(item.strip()).expanduser()
+    return None
+
+
+def _paths_overlap(path_a, path_b):
+    try:
+        a = path_a.expanduser().resolve()
+        b = path_b.expanduser().resolve()
+    except OSError:
+        return False
+    return a == b or b in a.parents or a in b.parents
+
+
+def is_seraph_workspace(payload, code_root, data_root):
+    """Return False when hook metadata explicitly points to an unrelated workspace."""
+    candidates = extract_hook_workspaces(payload)
+    if not candidates:
+        return True
+    for raw in candidates:
+        p = Path(raw)
+        if _paths_overlap(p, code_root) or _paths_overlap(p, data_root):
+            return True
+    return False
+
+
+def run_pre_tool_check(code_root, data_root, file_path, proposed_text, hook_cwd=None):
     violations = []
-    rel = None
+    in_seraph_rel = None
+    label = file_path
     if file_path:
-        p = Path(file_path)
-        p = p.resolve() if p.is_absolute() else (data_root / p).resolve()
-        rel = resolve_file_rel(p, code_root, data_root) or file_path
-        if is_generated_path(rel):
-            violations.append(("R-GEN-01", rel, "never edit generated files by hand; update the card and run `python3 -I _tools/now.py`"))
-    if proposed_text and rel:
-        check_raw_secrets_text(rel, proposed_text, violations)
-        if rel.startswith("commons/") and not rel.startswith("commons/_meta/"):
+        p = Path(file_path).expanduser()
+        if p.is_absolute():
+            p = p.resolve()
+        elif hook_cwd and not (_paths_overlap(hook_cwd, code_root) or _paths_overlap(hook_cwd, data_root)):
+            p = (hook_cwd / p).resolve()
+        else:
+            p = (data_root / p).resolve()
+        in_seraph_rel = resolve_file_rel(p, code_root, data_root)
+        label = in_seraph_rel or file_path
+        if in_seraph_rel and is_generated_path(in_seraph_rel):
+            violations.append(("R-GEN-01", in_seraph_rel, "never edit generated files by hand; update the card and run `python3 -I _tools/now.py`"))
+    if proposed_text and label:
+        check_raw_secrets_text(label, proposed_text, violations)
+        if in_seraph_rel and in_seraph_rel.startswith("commons/") and not in_seraph_rel.startswith("commons/_meta/"):
             patterns = load_keep_out(code_root, data_root)
             if any(pat.search(proposed_text) for pat in patterns):
-                violations.append(("R-PRIV-02", rel, "contains a phrase from commons/_meta/keep-out.txt"))
+                violations.append(("R-PRIV-02", in_seraph_rel, "contains a phrase from commons/_meta/keep-out.txt"))
     return violations
 
 
@@ -944,6 +1001,8 @@ def run_hook_mode(code_root, agent, data_root=None):
         or ""
     ).lower()
     file_path = extract_hook_file(payload)
+    hook_cwd = extract_hook_cwd(payload)
+    in_seraph_ws = is_seraph_workspace(payload, code_root, droot)
     is_pre = any(tok in event for tok in ("pretool", "beforetool"))
     is_stop = (
         any(tok in event for tok in ("stop", "afteragent", "agent_end"))
@@ -951,7 +1010,7 @@ def run_hook_mode(code_root, agent, data_root=None):
     )
 
     if is_pre:
-        violations = dedupe(run_pre_tool_check(code_root, droot, file_path, extract_hook_proposed_text(payload)))
+        violations = dedupe(run_pre_tool_check(code_root, droot, file_path, extract_hook_proposed_text(payload), hook_cwd=hook_cwd))
         if not violations:
             if agent == "antigravity":
                 print(json.dumps({"decision": "allow"}))
@@ -971,6 +1030,10 @@ def run_hook_mode(code_root, agent, data_root=None):
         term_reason = str(payload.get("terminationReason") or "")
         if agent == "antigravity" and term_reason and term_reason != "NO_TOOL_CALL":
             print("{}")
+            return 0
+        if not in_seraph_ws:
+            if agent == "antigravity":
+                print("{}")
             return 0
         session_id = str(
             payload.get("session_id")
@@ -992,7 +1055,10 @@ def run_hook_mode(code_root, agent, data_root=None):
                 print("Seraph check retry limit reached; allowing stop.", file=sys.stderr)
             return 0
     elif file_path:
-        violations, _ = run_file_mode(code_root, file_path, data_root=droot)
+        target = file_path
+        if not in_seraph_ws and hook_cwd and not Path(file_path).expanduser().is_absolute():
+            target = str((hook_cwd / Path(file_path).expanduser()).resolve())
+        violations, _ = run_file_mode(code_root, target, data_root=droot)
         violations = dedupe(violations)
         if not violations:
             if agent == "antigravity":

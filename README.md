@@ -81,8 +81,8 @@ python3 -I _tools/schedule_install.py --notify https://ntfy.sh/your-private-topi
 
 ### Door 2: Skill, Plugin & Local Stdio MCP
 
-- Portable skill: `.agents/skills/seraph/SKILL.md`
-- Plugin manifest: `.claude-plugin/plugin.json` (importable in Antigravity CLI via `agy plugin import`)
+- Portable skill: `.agents/skills/seraph/SKILL.md` (and `skills/seraph/SKILL.md` for native plugin discovery)
+- Plugin manifests: native Antigravity plugin root (`plugin.json`, `mcp_config.json`, `hooks.json`, `skills/seraph/`) and Claude Code / CLI import (`.claude-plugin/plugin.json`)
 - Local stdio MCP server (optional extras; core `_tools/` stays zero-dependency stdlib):
 
 ```bash

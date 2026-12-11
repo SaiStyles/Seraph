@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "seraph": {
+      "command": "python3",
+      "args": [
+        "${PLUGIN_ROOT}/doors/mcp_server.py"
+      ]
+    }
+  }
+}

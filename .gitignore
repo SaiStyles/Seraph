@@ -11,6 +11,9 @@
 !/.gitignore
 !/.betterleaks.toml
 !/.mcp.json
+!/plugin.json
+!/mcp_config.json
+!/hooks.json
 
 # Public factory, commons, doors, setup, and tests
 !/.agents/
@@ -26,6 +29,7 @@
 !/commons/
 !/doors/
 !/setup/
+!/skills/
 !/tests/
 
 # Private or generated files inside public folders (always ignored)
@@ -37,5 +41,6 @@ commons/claims/*/_index.md
 commons/playbooks/*/_index.md
 __pycache__/
 *.pyc
+*.egg-info/
 *.swp
 .DS_Store

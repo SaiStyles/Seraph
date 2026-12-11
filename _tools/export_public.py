@@ -25,6 +25,9 @@ PUBLIC_ROOT_FILES = (
     ".gitignore",
     ".betterleaks.toml",
     ".mcp.json",
+    "plugin.json",
+    "mcp_config.json",
+    "hooks.json",
 )
 PUBLIC_DIRS = (
     ".agents",
@@ -40,6 +43,7 @@ PUBLIC_DIRS = (
     "commons",
     "doors",
     "setup",
+    "skills",
     "tests",
 )
 SKIP_REL_EXACT = {
@@ -52,7 +56,7 @@ def should_skip(rel_posix):
     if rel_posix in SKIP_REL_EXACT:
         return True
     parts = rel_posix.split("/")
-    if "__pycache__" in parts or ".DS_Store" in parts:
+    if "__pycache__" in parts or ".DS_Store" in parts or any(p.endswith(".egg-info") for p in parts):
         return True
     if rel_posix.endswith((".pyc", ".swp")):
         return True
