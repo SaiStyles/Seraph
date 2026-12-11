@@ -7,7 +7,7 @@
 > **Your AI finally knows your life.**
 > Remembers your people and papers, watches your dates and money, and never guesses the rules.
 
-Seraph turns the AI agent you already use (Claude Code, Antigravity, Codex CLI, OpenCode) into a companion for everything outside your code: trips, moves, leases, new jobs, a new baby, expiring documents. It keeps what it learns about your life in plain files on your own disk, so next week's chat starts where this one ended.
+Seraph gives the AI agent you already use (Claude Code, Antigravity, Codex CLI, OpenCode) a memory for life outside your code: trips, moves, leases, jobs, a new baby, a parent in hospital, documents that quietly expire. Everything it learns lives in plain files on your own disk, so next week's chat starts where this one ended, in whichever agent you use.
 
 ---
 
@@ -30,7 +30,21 @@ You tell your agent about a trip in March and, a week later, about moving flat t
 - 2026-12-31 Give notice on the old flat
 ```
 
-That is real output from `_tools/now.py` on made-up plans. The six months come from the entry rule the trip plan was checked against, not from the model's memory. It also flags a plan that starts before the plan it depends on is done, and a document that runs out before or during a plan. Refreshing costs no model tokens, and the same dates can go to your calendar (`.ics`) or your phone (`ntfy`).
+That is real output from `_tools/now.py` on made-up plans. The six months come from the entry rule the trip plan was checked against, not from the model's memory. It also flags a plan that starts before the plan it depends on is done, and a document that runs out before or during a plan.
+
+---
+
+## What it does
+
+**Remembers.** People, places and documents each get one small card. Every fact says where it came from and when, and lives in one card only. When a fact changes (you move, a child is born, you renew a passport), Seraph lists the plans that relied on the old one so nothing goes stale quietly.
+
+**Plans the big moments.** Each moment gets its own folder and goes through the same five steps: ask what matters, research the rules, verify every quote against the official page, turn it into a plan, then guide you through it one dated step at a time. Small things stay quick; risky ones (health, safety, travel somewhere remote) get extra care. When a deadline is urgent and the rule is already verified, you get the answer in one turn.
+
+**Watches.** `now.md` is your front page: clashes, overdue and upcoming deadlines, plans waiting to start, money going out in the next month (recurring rent and bills, tracked per payment, totalled per currency), documents about to expire, and facts due for a re-check. A plain script rebuilds it from your cards, so it costs no model tokens. It can feed your calendar (`.ics`), push reminders to your phone (`ntfy`), and run itself on a timer.
+
+**Never guesses the rules.** Official rules come from `commons/`, a shared, open library where every claim carries the exact words from the official page, a link, and the date it was checked. It starts with 50 rules and four step-by-step playbooks (a rent increase, a parent's hospital stay and care, ending a lease and moving, a short trip abroad), and grows as people add their country.
+
+**Works in your agent, not another app.** It installs as a Claude Code plugin or an Antigravity plugin, or works as a plain folder for any agent that reads `AGENTS.md`. A local MCP server gives agents nine tools to read and write cards, search the rules, and check their own work.
 
 ---
 
@@ -56,13 +70,6 @@ Open it in your agent and say what is going on. The first time, Seraph asks a fe
 
 ---
 
-## How it remembers
-
-- **Cards, not chat history.** People, places and documents each get one small Markdown file in `life/` and `docs/`. Every fact says where it came from and when, and lives in one card only.
-- **One folder per moment.** A trip or a move becomes a plan in `plans/`, worked from first questions to a checklist with due dates.
-- **`now.md` is the front page.** What is clashing, overdue, due soon, costing money or expiring, rebuilt by a script from the cards.
-- **Yours, on your disk.** Private folders live in `SERAPH_DATA_DIR`, apart from this public repo.
-
 ## Why you can trust the rules
 
 When a plan depends on an official rule (a notice period, a visa limit, a registration deadline), Seraph does not answer from memory. It looks for a claim in `commons/`, the shared library of rules, where each one carries the official link, the exact words quoted from the saved page, and the date it was checked. If there is no claim yet, it researches one the same way and tells you what it has not checked.
@@ -73,7 +80,7 @@ When a plan depends on an official rule (a notice period, a visa limit, a regist
 
 ## Privacy: pointers, not numbers
 
-Passport numbers, IBANs, tax IDs and scans stay in your password manager. Cards hold only dates and pointers like `vault-ref: Bitwarden > Passport`, and letters are drafted with `[FILL: IBAN]` gaps. A hook (`_tools/check.py`) stops a cooperative agent from writing raw IDs into Seraph by accident, and stays quiet in your other repos. [SECURITY.md](SECURITY.md) says plainly what it does not protect against.
+Passport numbers, IBANs, tax IDs and scans stay in your password manager. Cards hold only dates and pointers like `vault-ref: Bitwarden > Passport`, and letters are drafted with `[FILL: IBAN]` gaps. A hook (`_tools/check.py`) stops a cooperative agent from writing raw IDs into Seraph by accident, and stays quiet in your other repos. `_tools/backup.py` makes encrypted backups of your cards with `age`. [SECURITY.md](SECURITY.md) says plainly what it does not protect against.
 
 ---
 
