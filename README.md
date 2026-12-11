@@ -9,6 +9,8 @@
 
 Seraph gives the AI agent you already use (Claude Code, Antigravity, Codex CLI, OpenCode) a memory for life outside your code: trips, moves, leases, jobs, a new baby, a parent in hospital, documents that quietly expire. Everything it learns lives in plain files in a hidden folder on your own disk (`~/.seraph`), so next week's chat starts where this one ended, in whichever agent you use.
 
+**[Browse the verified rules →](https://saistyles.github.io/Seraph/)**
+
 ---
 
 ## What it catches
@@ -40,7 +42,11 @@ That is real output from `_tools/now.py` on made-up plans. The six months come f
 
 **Plans the big moments.** Each moment gets its own folder and goes through three steps, each ending at a check: ask what matters; find the rules and prove every quote against the official page; then agree dated steps and walk through them one at a time. Risky moments (health, safety, travel somewhere remote) get extra care. When a deadline is urgent and the rule is already verified, you get the answer in one turn.
 
-**Watches.** `now.md` is your front page: clashes, overdue and upcoming deadlines, plans waiting to start, money going out in the next month (recurring rent and bills, tracked per payment, totalled per currency), documents about to expire, and facts due for a re-check. A plain script rebuilds it from your cards, so it costs no model tokens. It can feed your calendar (`.ics`) and push reminders to your phone (`ntfy`), and one cron line keeps it fresh.
+**Watches.** `now.md` is your front page: clashes, overdue and upcoming deadlines, plans waiting to start, money going out in the next month (recurring rent and bills, tracked per payment, totalled per currency), documents about to expire, and facts due for a re-check. A plain script rebuilds it from your cards, so it costs no model tokens. It can feed your calendar (`.ics`) and push reminders to your phone (`ntfy`), and one cron line keeps it fresh:
+
+```bash
+0 8 * * * python3 -I ~/Seraph/_tools/now.py --notify https://ntfy.sh/<your-topic>
+```
 
 **Never guesses the rules.** Official rules come from `commons/`, a shared, open library where every claim carries the exact words from the official page, a link, and the date it was checked. It starts with 50 rules and four step-by-step playbooks (a rent increase, a parent's hospital stay and care, ending a lease and moving, a short trip abroad), and grows as people add their country.
 
@@ -67,7 +73,7 @@ cd Seraph
 
 Then open your agent and say what is going on. The first time, Seraph asks a few questions about you.
 
-However you install it, your files are saved in `~/.seraph`, which updates and fresh clones never touch. To keep them somewhere else (an encrypted drive, say), set `SERAPH_DATA_DIR`. `python3 -I _tools/now.py --where` shows where they are.
+However you install it, your files are saved in `~/.seraph`, which updates and fresh clones never touch. To keep them somewhere else (an encrypted drive, say), set `SERAPH_DATA_DIR`. To see where they are, ask your agent, or run `python3 -I _tools/now.py --where` in the Seraph folder.
 
 ---
 
@@ -77,7 +83,7 @@ When a plan depends on an official rule (a notice period, a visa limit, a regist
 
 - `_tools/quotes.py` matches every quote word for word against the saved source, and the saved source against its hash.
 - On pull requests, CI re-fetches the official pages that changed and fails if a quote is no longer there. A weekly job re-fetches every source and opens an issue when a page drifts or a rule expires.
-- `python3 -I _tools/build_site.py` renders the library as a browsable site.
+- The whole library is browsable at [saistyles.github.io/Seraph](https://saistyles.github.io/Seraph/), rebuilt by `_tools/build_site.py` whenever a rule changes.
 
 ## Privacy: pointers, not numbers
 
