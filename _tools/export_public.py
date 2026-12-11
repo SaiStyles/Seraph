@@ -34,6 +34,7 @@ PUBLIC_DIRS = (
     ".claude",
     ".codex",
     ".gemini",
+    ".github",
     ".claude-plugin",
     "_meta",
     "_shared",
