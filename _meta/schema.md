@@ -10,7 +10,7 @@ Every note is markdown with YAML frontmatter. `type:` is one of the types below;
 | `person` | `life/people/<slug>.md` | `_templates/person.md` | `relation` |
 | `place` | `life/places/<slug>.md` | `_templates/place.md` | - |
 | `doc` | `docs/<slug>.md` | `_templates/doc.md` | `kind`, `issued`, `expires`, `vault-ref`, `file-ref`, `used-by` |
-| `plan` | `plans/<yyyy-mm-slug>/CONTEXT.md` | `_templates/plan/CONTEXT.md` | `status`, `size`, `risk`, `where`, `opened`, `uses`, `depends-on` |
+| `plan` | `plans/<yyyy-mm-slug>/CONTEXT.md` | `_templates/plan/CONTEXT.md` | `status`, `size`, `risk`, `where`, `opened`, `uses`, `depends-on`; optional `starts`, `ends`, `docs-valid-months`, `docs-valid-from` |
 | `step` | `plans/<slug>/05_guide/output/steps/NN-<slug>.md` | `_templates/step.md` | `status`, `due`, `blocked-by`, `claims`; optional money: `amount`, `currency`, `flow`, `recurs`, `until` |
 | `claim` | `commons/claims/<cc>/<authority>-<topic>.md` | `_templates/claim.md` | `where`, `status`, `checked`, `expires`, `sources`, `source-id`, `source-kind` |
 | `playbook` | `commons/playbooks/<cc>/<moment-slug>.md` | `_templates/playbook.md` | `where`, `triggers`, `claims`, `checked`, `expires` |
@@ -18,7 +18,7 @@ Every note is markdown with YAML frontmatter. `type:` is one of the types below;
 
 ## Field rules
 
-- Dates are `YYYY-MM-DD`. `due:`, `expires:` and `until:` are what `_tools/now.py` reads. [R-DATE-01]
+- Dates are `YYYY-MM-DD`. `due:`, `expires:`, `until:`, `starts:` and `ends:` are what `_tools/now.py` reads; `starts:`/`ends:` may be `none`. [R-DATE-01]
 - Money fields on steps (optional): `amount` as a decimal string (`"450.00"`, never a float), `currency` as 3-letter ISO 4217 (`EUR`, `USD`), `flow` as `in` or `out`, `recurs` as `none`, `weekly`, `monthly`, or `yearly`, and `until` as `YYYY-MM-DD` or `none`.
 - `where:` is a list of ISO 3166 country codes in capitals (`SE`, `DE`, `ID`); a rule with no country is `XX`. Folder names use the same code in lowercase (`commons/claims/se/`, `xx/`).
 - `status:` words, per type: [R-SCHEMA-01]
