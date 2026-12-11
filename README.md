@@ -4,12 +4,12 @@
 
 # Seraph
 
-> **An AI model without a harness is an amnesiac guesser.**
-> **With Seraph, your own life and verified official rules *are* the harness.**
+> **A personal life-admin harness for your AI agent.**
+> **Your own plain files and verified official rules keep the model grounded.**
 
-Open a blank chat when life gets complicated and a raw model does the same thing every time: it forgets your family by tomorrow, invents a legal deadline with a straight face, and forces you to start from zero all over again.
+Seraph runs inside the AI agent you already use for work (Antigravity, Claude Code, Codex CLI, OpenCode), for everything outside your code. It handles real-world life events (relocations, visas, leases, hospital stays, layoffs, expiring documents) where a blank chat forgets your family by tomorrow and invents legal deadlines with a straight face. It is not a coding harness and stays out of your software repos.
 
-**Seraph flips the stack.** Your people, places, open plans, deadlines, and cash flow live in plain markdown on your machine. Every rule the model cites must come from a fetched official source, checked word for word against the raw text and proven across a seven-row constraint ledger. Every bureaucratic wall you clear leaves verified claims and a playbook behind in `commons/`, so the harness compounds with your life rather than resetting every session.
+Your people, places, open plans, deadlines, and upcoming cash flow live in plain markdown on your machine. Every legal or official rule the agent cites has to come from a fetched official page, matched word for word against the saved text before it reaches you. Each bureaucratic process you finish leaves verified rules and a playbook behind in `commons/`, so the next time life gets complicated you start from tested ground instead of a blank prompt.
 
 In **Isaiah 6**, a seraph carries a live coal from the altar to touch Isaiah's lips, burning away falsehood before a word is spoken, guarding what is sacred, and stepping back so a capable man can answer freely. Seraph leaves the wheel in your hands: it clears the paperwork fog, proves the exact law, and lays out your colliding dates and money in one place without hoarding your passport.
 
@@ -61,7 +61,7 @@ python3 -I _tools/backup.py --verify ~/Backups/seraph.tar.age -i ~/.config/age/k
 
 ## Quickstart
 
-### Door 1: Coding Agents (Antigravity, Claude Code, Codex CLI, OpenCode)
+### Door 1: Your Existing AI Agent (Antigravity, Claude Code, Codex CLI, OpenCode)
 
 ```bash
 git clone https://github.com/SaiStyles/Seraph.git
@@ -82,7 +82,7 @@ python3 -I _tools/schedule_install.py --notify https://ntfy.sh/your-private-topi
 ### Door 2: Skill, Plugin & Local Stdio MCP
 
 - Portable skill: `.agents/skills/seraph/SKILL.md` (and `skills/seraph/SKILL.md` for native plugin discovery)
-- Plugin manifests: native Antigravity plugin root (`plugin.json`, `mcp_config.json`, `hooks.json`, `skills/seraph/`) and Claude Code / CLI import (`.claude-plugin/plugin.json`)
+- Plugin manifests: native Antigravity plugin root (`plugin.json`, `mcp_config.json`, `hooks.json`, `skills/seraph/`) and Claude Code / CLI import (`.claude-plugin/plugin.json`). When installed globally, Seraph hooks stay silent in unrelated coding repos and only guard files inside Seraph or `SERAPH_DATA_DIR`.
 - Local stdio MCP server (optional extras; core `_tools/` stays zero-dependency stdlib):
 
 ```bash

@@ -1,15 +1,16 @@
 ---
 name: seraph
 description: >-
-  Personal life-admin navigator for deadlines, family/document tracking, and
-  high-stakes real-world decisions (visas, rent, healthcare, layoffs, moves).
-  Use when the user brings a life event, asks what is due, or needs verified
-  official rules with verbatim quotes.
+  Personal life-admin harness for real-world deadlines, family and document
+  tracking, and high-stakes decisions (visas, rent, healthcare, layoffs, moves)
+  backed by quote-verified official rules. Not for software engineering or
+  coding repos — activate only when the user brings a personal life event, asks
+  what is due in Seraph, or needs verified official rules.
 ---
 
-# Seraph — Life Navigator Skill
+# Seraph — Personal Life-Admin Harness
 
-Use Seraph when helping the user track life facts, deadlines, money ahead, or high-stakes decisions that depend on official rules.
+Use Seraph only for personal life admin: tracking family and document facts, deadlines, cash flow ahead, or real-world decisions that depend on official rules. Do not activate Seraph for software projects, debugging, or coding workflows.
 
 ## Core rules
 1. **Read workspace entry first:** Open `AGENTS.md` at the Seraph repo root and follow its routing table.

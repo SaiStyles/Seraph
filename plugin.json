@@ -2,7 +2,7 @@
   "name": "seraph",
   "displayName": "Seraph",
   "version": "2.0.0",
-  "description": "Personal life-admin navigator: plain files you own, quote-verified official rules, community playbooks, and zero-secret privacy.",
+  "description": "Personal life-admin harness for your AI agent: plain files you own, quote-verified official rules, community playbooks, and zero-secret privacy. Built for real-world life events, not coding projects.",
   "author": {
     "name": "Sai Prasad A S",
     "url": "https://github.com/SaiStyles"

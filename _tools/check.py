@@ -953,23 +953,23 @@ def is_seraph_workspace(payload, code_root, data_root):
 
 def run_pre_tool_check(code_root, data_root, file_path, proposed_text, hook_cwd=None):
     violations = []
-    in_seraph_rel = None
-    label = file_path
-    if file_path:
-        p = Path(file_path).expanduser()
-        if p.is_absolute():
-            p = p.resolve()
-        elif hook_cwd and not (_paths_overlap(hook_cwd, code_root) or _paths_overlap(hook_cwd, data_root)):
-            p = (hook_cwd / p).resolve()
-        else:
-            p = (data_root / p).resolve()
-        in_seraph_rel = resolve_file_rel(p, code_root, data_root)
-        label = in_seraph_rel or file_path
-        if in_seraph_rel and is_generated_path(in_seraph_rel):
-            violations.append(("R-GEN-01", in_seraph_rel, "never edit generated files by hand; update the card and run `python3 -I _tools/now.py`"))
-    if proposed_text and label:
-        check_raw_secrets_text(label, proposed_text, violations)
-        if in_seraph_rel and in_seraph_rel.startswith("commons/") and not in_seraph_rel.startswith("commons/_meta/"):
+    if not file_path:
+        return violations
+    p = Path(file_path).expanduser()
+    if p.is_absolute():
+        p = p.resolve()
+    elif hook_cwd and not (_paths_overlap(hook_cwd, code_root) or _paths_overlap(hook_cwd, data_root)):
+        p = (hook_cwd / p).resolve()
+    else:
+        p = (data_root / p).resolve()
+    in_seraph_rel = resolve_file_rel(p, code_root, data_root)
+    if not in_seraph_rel:
+        return violations  # stay invisible in unrelated coding repos
+    if is_generated_path(in_seraph_rel):
+        violations.append(("R-GEN-01", in_seraph_rel, "never edit generated files by hand; update the card and run `python3 -I _tools/now.py`"))
+    if proposed_text:
+        check_raw_secrets_text(in_seraph_rel, proposed_text, violations)
+        if in_seraph_rel.startswith("commons/") and not in_seraph_rel.startswith("commons/_meta/"):
             patterns = load_keep_out(code_root, data_root)
             if any(pat.search(proposed_text) for pat in patterns):
                 violations.append(("R-PRIV-02", in_seraph_rel, "contains a phrase from commons/_meta/keep-out.txt"))
