@@ -25,11 +25,12 @@ These are defaults: if one doesn't fit the moment, break it and say why. Privacy
 | `life/` | people and places; every fact has a where and a when | no |
 | `docs/` | one card per document: dates and vault pointers, never the numbers | no |
 | `plans/` | one folder per moment, a copy of the plan template; `_index.md` lists them | no |
-| `rules/` | one claim card per official rule the plans needed, quoting its saved page (`sources/raw/`); starts empty | no |
+| `rules/` | one claim card per official rule the plans needed, quoting its saved page in `rules/sources/raw/`; starts empty | no |
+| `_archive/` | finished plans, moved out of `plans/` | no |
 | `now.md` | generated: what clashes, is due, overdue, costs money or expires | no |
 | `_shared/` | rules every stage obeys | yes |
 | `_templates/` | blank starters: new work is a copy | yes |
-| `_tools/` | scripts: `check.py`, `quotes.py`, `links.py` enforce the rules, `now.py` the dates | yes |
+| `_tools/` | scripts: `check.py`, `quotes.py`, `links.py` enforce the rules, `now.py` the dates, `fetch.py` saves official pages | yes |
 | `_meta/` | schema: types, fields, naming | yes |
 | `setup/` | first run for a new user | yes |
 | `tests/` | known-answer questions for the rules stage | yes |
@@ -44,6 +45,7 @@ The private files live in the data folder: `~/.seraph`, unless `SERAPH_DATA_DIR`
 | `USER.md` does not exist in the data folder | [setup](setup/CONTEXT.md); if the user came with a need, help with it first and ask setup's questions along the way | its check |
 | the user brings something new (a trip, a car, a letter), or mentions a dated one in passing (offer first) | copy `_templates/plan/` to `plans/<yyyy-mm-slug>/`, then `01_intake/CONTEXT.md` in the copy | the intake check |
 | the user continues something | `plans/_index.md`, then that plan's `CONTEXT.md`: its `status:` names the stage, per [the pipeline](CONTEXT.md) | that stage's check |
+| a question about an official rule (a deadline, a fee, a limit) | `rules/<cc>/_index.md`: a `verified` claim not past `expires:` answers it | the answer, quoting the claim; with none, label it "not checked" and offer to research it |
 | the user asks about their own facts | only the `life/` or `docs/` cards needed | answer, citing the card |
 | asked what is going on | run `python3 -I _tools/now.py`, then read `now.md` | report it |
 | a life fact changed (moved, new child, new car) | edit the card, then `python3 -I _tools/now.py --changed <card path>` | tell the user which plans to revisit |
