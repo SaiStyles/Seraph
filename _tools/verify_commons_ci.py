@@ -2,7 +2,11 @@
 """Verify commons/ freshness and (with --refetch) re-fetch live official URLs to catch quote drift.
 
 Usage:
-    python3 -I _tools/verify_commons_ci.py [--refetch] [--warn-days 14] [--report PATH]
+    python3 -I _tools/verify_commons_ci.py [--refetch [--keys K ...]] [--allow-expired] [--warn-days 14] [--report PATH]
+
+--keys limits the live re-fetch to those raw sources (CI passes the ones a pull request changed).
+--allow-expired still lists expired claims but does not fail on them (pull requests use it, so an
+unrelated change is not blocked by a rule that simply needs re-verifying; the weekly job does fail).
 
 Exits 0 when all claims are fresh and quotes match; exits 1 when expired claims, unreachable
 official pages, or broken quotes are detected. Standard library only.
@@ -34,6 +38,8 @@ def main():
     ap.add_argument("--warn-days", type=int, default=14, help="Warn about claims expiring within N days (default: 14)")
     ap.add_argument("--today", help="Override today's date (YYYY-MM-DD)")
     ap.add_argument("--report", help="Write Markdown summary report to PATH")
+    ap.add_argument("--keys", nargs="*", help="With --refetch: only re-fetch these raw source keys (file names without .md)")
+    ap.add_argument("--allow-expired", action="store_true", help="Report expired claims without failing on them")
     args = ap.parse_args()
 
     root = Path(args.root).resolve() if args.root else Path(__file__).resolve().parent.parent
@@ -64,7 +70,10 @@ def main():
             scratch = Path(tmp) / "seraph"
             shutil.copytree(root / "commons", scratch / "commons")
             raw_dir = scratch / "commons" / "sources" / "raw"
+            only = set(args.keys) if args.keys is not None else None
             for raw_file in sorted(raw_dir.glob("*.md")):
+                if only is not None and raw_file.stem not in only:
+                    continue
                 url, pub, is_pasted = parse_raw_url(raw_file)
                 if is_pasted or not url:
                     continue
@@ -115,7 +124,7 @@ def main():
         Path(args.report).write_text(report_text, encoding="utf-8")
     print(report_text, end="")
 
-    has_issues = bool(expired or fetch_failures or quote_drift)
+    has_issues = bool((expired and not args.allow_expired) or fetch_failures or quote_drift)
     sys.exit(1 if has_issues else 0)
 
 

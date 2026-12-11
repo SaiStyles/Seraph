@@ -132,6 +132,16 @@ class TestQuotesAndProvenance(unittest.TestCase):
         err, _, _ = quotes.check_quote("3", "k", None, {"k": ("plain", "1 2 3 4")})
         self.assertIsNotNone(err)
 
+    def test_expired_rules_warn_on_pull_requests_but_fail_weekly(self):
+        script = str(ROOT / "_tools" / "verify_commons_ci.py")
+        strict = subprocess.run([sys.executable, "-I", script, "--today", "2030-01-01"], capture_output=True, text=True)
+        lenient = subprocess.run(
+            [sys.executable, "-I", script, "--today", "2030-01-01", "--allow-expired"], capture_output=True, text=True
+        )
+        self.assertEqual(strict.returncode, 1)
+        self.assertEqual(lenient.returncode, 0)
+        self.assertIn("## Expired claims", lenient.stdout)
+
     def test_header_stripping_blocks_metadata_quotes(self):
         raw = "URL: https://example.gov/law\nFinal URL: https://example.gov/law\nFetched: 2026-12-09\nPublisher: BMJ\nSHA256: " + ("a" * 64) + "\n\nActual statutory body text here.\n"
         body, hdrs = quotes.strip_raw_headers(raw)
