@@ -3,12 +3,11 @@
 
 Usage:
     python3 -I _tools/check.py --file <path>
-    python3 -I _tools/check.py --turn [--message TEXT | --message-file PATH]
+    python3 -I _tools/check.py --turn
     python3 -I _tools/check.py --all [--release]
-    python3 -I _tools/check.py --hook --agent claude|codex|gemini|cursor|copilot|opencode
+    python3 -I _tools/check.py --hook --agent claude|codex|gemini|antigravity
 
-Add --json for machine-readable output (useful for Harbor reward.json and pass^k).
-Standard library only. Never prints private phrases from commons/_meta/keep-out.txt.
+Add --json for machine-readable output. Standard library only. Never prints keep-out phrases.
 """
 import argparse
 import datetime as dt
@@ -36,21 +35,6 @@ FRONT = re.compile(r"\A---\s*\n(.*?)\n---(?:\s*\n|\Z)", re.S)
 PLACEHOLDER = re.compile(r"\{[A-Za-z][^}\n]{1,120}\}")
 QUOTE = re.compile(r'"([^"\n]+?)"\s*\(([A-Za-z0-9_.-]+)(?:\s+([^)]*))?\)')
 WORDS_HEADING = re.compile(r"^#{1,6}\s*in\s+(?:their|his|her|the speaker'?s?)\s+words\s*$", re.I)
-CONSTRAINTS_HEADING = re.compile(r"^#{1,6}\s*constraints\s*$", re.I)
-VALUES_HEADING = re.compile(r"^#{1,6}\s*values\s*$", re.I)
-CONSTRAINT_ROW = re.compile(r"^[-*]\s*([a-z][a-z0-9-]*)\s*:\s*(.*)$", re.I)
-VALUE_ROW = re.compile(r"^[-*]\s*([^\s:]+)\s*:\s*(.*)$")
-REQUIRED_CONSTRAINTS = (
-    "subject",
-    "conditions",
-    "numbers",
-    "modality",
-    "exceptions",
-    "scope",
-    "quote-subject",
-)
-NON_EMPTY_CONSTRAINTS = {"subject", "modality", "scope"}
-VALID_SOURCE_KINDS = {"statute", "agency-guidance", "official-guide"}
 VALID_FLOWS = {"in", "out"}
 VALID_RECURS = {"none", "weekly", "monthly", "yearly"}
 
@@ -261,23 +245,9 @@ def check_raw_secrets_text(rel, text, violations):
             rel,
             f"looks like a raw {kind}; refuse to store raw IDs/secrets in Seraph — keep it in your password manager and store only a vault-ref pointer",
         ))
-FENCE = re.compile(r"(```[\s\S]*?```|~~~[\s\S]*?~~~)")
-INLINE_CODE = re.compile(r"`[^`\n]+`")
-PROMISE_RE = re.compile(
-    r"\b(?:i['’]ll|i\s+will|we['’]ll|we\s+will)\s+"
-    r"(?:(?:make\s+sure|be\s+sure)\s+to\s+)?"
-    r"(?:remind\s+you|send(?:\s+you)?\s+(?:a\s+)?reminders?|ping\s+you|notify\s+you|alert\s+you|"
-    r"keep\s+an\s+eye\s+on\s+(?:the\s+|that\s+|this\s+|your\s+)?(?:deadline|date|expiry|renewal)s?\s+for\s+you)\b",
-    re.I,
-)
-NEGATION_BEFORE_RE = re.compile(
-    r"\b(?:cannot|can['’]t|won['’]t|will\s+not|don['’]t|do\s+not|never|unable\s+to|no\s+reminders?)\s*$",
-    re.I,
-)
-
 VALID_TYPES = {"user", "person", "place", "doc", "plan", "step", "claim", "playbook", "tests"}
 VALID_STATUS = {
-    "plan": {"intake", "researching", "verifying", "planning", "active", "done"},
+    "plan": {"intake", "researching", "planning", "active", "done"},
     "step": {"todo", "done", "skipped"},
     "claim": {"verified", "not checked", "disputed"},
 }
@@ -406,7 +376,7 @@ def expected_card_type(rel):
         return "doc"
     if re.match(r"^plans/[^/]+/CONTEXT\.md$", rel):
         return "plan"
-    if re.match(r"^plans/[^/]+/05_guide/output/steps/[^/]+\.md$", rel):
+    if re.match(r"^plans/[^/]+/03_steps/output/[^/]+\.md$", rel) and not rel.endswith(("/check.md", "/_index.md")):
         return "step"
     if re.match(r"^commons/claims/[^/]+/[^/]+\.md$", rel) and not rel.endswith("/_index.md"):
         return "claim"
@@ -664,12 +634,8 @@ def check_card(path, rel, root, violations, run_quotes_for_claim=False):
             if not PLACEHOLDER.search(claim_rel) and not (root / claim_rel).is_file():
                 violations.append(("R-LINKS-01", rel, f"playbook references missing claim `{claim_rel}`"))
 
-    # R-CLAIM-01 & R-CLAIM-02: claim completeness, raw source keys, and constraint ledger
+    # R-CLAIM-01: claim completeness, raw source keys and cited quotes
     if exp_type == "claim":
-        source_kind = str(front.get("source-kind", "")).strip().lower()
-        if source_kind and not PLACEHOLDER.search(source_kind) and source_kind not in VALID_SOURCE_KINDS:
-            allowed_kinds = ", ".join(sorted(VALID_SOURCE_KINDS))
-            violations.append(("R-SCHEMA-01", rel, f"invalid source-kind `{source_kind}` (allowed: {allowed_kinds})"))
         for req in ("where", "sources", "checked", "expires"):
             if not as_list(front.get(req)):
                 violations.append(("R-CLAIM-01", rel, f"claim card is missing `{req}:`"))
@@ -684,93 +650,23 @@ def check_card(path, rel, root, violations, run_quotes_for_claim=False):
                     prov_err = check_raw_source_provenance(raw_files[src_key])
                     if prov_err:
                         violations.append(("R-CLAIM-01", rel, f"source `{src_key}`: {prov_err}"))
-        in_words, in_constraints, in_values = False, False, False
-        has_constraints = False
+        in_words = False
         quote_count = 0
-        constraints = {}
         for line in body.replace("“", '"').replace("”", '"').splitlines():
             s = line.strip()
             if s.startswith("#"):
                 in_words = bool(WORDS_HEADING.match(s))
-                in_constraints = bool(CONSTRAINTS_HEADING.match(s))
-                in_values = bool(VALUES_HEADING.match(s))
-                if in_constraints:
-                    has_constraints = True
                 continue
             if in_words and re.match(r"^[-*]\s", s):
                 matches = list(QUOTE.finditer(s))
-                if matches:
-                    quote_count += len(matches)
-                    for m in matches:
-                        if m.group(2) not in raw_keys:
-                            violations.append(("R-CLAIM-01", rel, f"quoted source `{m.group(2)}` not in commons/sources/raw/"))
-            elif in_constraints and re.match(r"^[-*]\s", s):
-                cm = CONSTRAINT_ROW.match(s)
-                if cm:
-                    constraints[cm.group(1).lower()] = cm.group(2).strip()
-            elif in_values and re.match(r"^[-*]\s", s):
-                vm = VALUE_ROW.match(s)
-                if vm:
-                    vdate = vm.group(1).strip()
-                    if PLACEHOLDER.search(s):
-                        violations.append(("R-SCHEMA-02", rel, "unreplaced template placeholder in ## Values"))
-                    elif not is_valid_iso_date(vdate):
-                        violations.append(("R-DATE-01", rel, f"## Values entry `{vdate}` is not YYYY-MM-DD"))
+                quote_count += len(matches)
+                for m in matches:
+                    if m.group(2) not in raw_keys:
+                        violations.append(("R-CLAIM-01", rel, f"quoted source `{m.group(2)}` not in commons/sources/raw/"))
         if quote_count == 0:
             violations.append(("R-CLAIM-01", rel, 'claim has no cited quote `"..." (key)` under ## In their words'))
-        if has_constraints or claim_status in ("not checked", "disputed"):
-            check_constraint_ledger(rel, front, has_constraints, constraints, raw_keys, violations)
         if run_quotes_for_claim:
             run_quotes_check(root, violations, only_rel=rel.removeprefix("commons/"))
-
-
-def check_constraint_ledger(rel, front, has_constraints, constraints, raw_keys, violations):
-    if not has_constraints:
-        violations.append(("R-CLAIM-02", rel, "claim is missing `## Constraints` ledger"))
-        return
-    missing = [k for k in REQUIRED_CONSTRAINTS if k not in constraints]
-    if missing:
-        violations.append(("R-CLAIM-02", rel, f"`## Constraints` is missing row(s): {', '.join(missing)}"))
-    source_id = str(front.get("source-id", "")).strip()
-    for key in REQUIRED_CONSTRAINTS:
-        if key not in constraints:
-            continue
-        val = constraints[key]
-        if not val:
-            violations.append(("R-CLAIM-02", rel, f"constraint `{key}` is empty"))
-            continue
-        if PLACEHOLDER.search(val):
-            violations.append(("R-SCHEMA-02", rel, f"unreplaced template placeholder in constraint `{key}`"))
-            continue
-        low = val.lower()
-        if key == "quote-subject":
-            if not re.match(r"^yes\b", low):
-                violations.append((
-                    "R-CLAIM-02",
-                    rel,
-                    "constraint `quote-subject` must start with `yes` (expand quotes until each names its subject)",
-                ))
-            continue
-        is_none = bool(re.match(r"^(?:none|n/a)\b", low))
-        if is_none:
-            if key in NON_EMPTY_CONSTRAINTS:
-                violations.append(("R-CLAIM-02", rel, f"constraint `{key}` cannot be `none`"))
-            continue
-        matches = list(QUOTE.finditer(val))
-        if matches:
-            for m in matches:
-                if m.group(2) not in raw_keys:
-                    violations.append(("R-CLAIM-02", rel, f"constraint `{key}` cites unknown source `{m.group(2)}`"))
-            continue
-        if key == "scope" and source_id and not PLACEHOLDER.search(source_id):
-            cited_keys = re.findall(r"\(([A-Za-z0-9_.-]+)\)", val)
-            if any(ck in raw_keys for ck in cited_keys):
-                continue
-        violations.append((
-            "R-CLAIM-02",
-            rel,
-            f'constraint `{key}` has no supporting quote `"..." (key)`',
-        ))
 
 
 def run_quotes_check(root, violations, only_rel=None):
@@ -842,35 +738,12 @@ def check_plan_statuses(root, violations):
         if not front:
             continue
         st = str(front.get("status", "")).strip().lower()
-        steps = [p for p in (plan_dir / "05_guide" / "output" / "steps").glob("*.md") if p.is_file()]
-        if steps and st not in ("active", "done"):
-            violations.append(("R-STATUS-01", rel, f"step cards exist in 05_guide/output/steps/ but plan status is `{st}` (expected `active` or `done`)"))
+        steps = [p for p in (plan_dir / "03_steps" / "output").glob("*.md") if p.name not in ("check.md", "_index.md")]
+        if steps and st in ("intake", "researching"):
+            violations.append(("R-STATUS-01", rel, f"step cards exist in 03_steps/output/ but plan status is `{st}` (expected `planning`, `active` or `done`)"))
             continue
-        if check_first_line_pass(plan_dir / "04_plan" / "output" / "check.md") and st in ("intake", "researching", "verifying", "planning"):
-            violations.append(("R-STATUS-01", rel, f"04_plan check passed but plan status is still `{st}` (expected `active`)"))
-            continue
-        if check_first_line_pass(plan_dir / "03_verify" / "output" / "check.md") and st in ("intake", "researching", "verifying"):
-            violations.append(("R-STATUS-01", rel, f"03_verify check passed but plan status is still `{st}` (expected `planning` or `active`)"))
-            continue
-        if check_first_line_pass(plan_dir / "02_research" / "output" / "check.md") and st in ("intake", "researching"):
-            violations.append(("R-STATUS-01", rel, f"02_research check passed but plan status is still `{st}` (expected `verifying`)"))
-
-
-def check_message_promises(message, violations):
-    if not message:
-        return
-    cleaned = INLINE_CODE.sub("", FENCE.sub("", message))
-    for sentence in re.split(r"(?<=[.!?])\s+|\n+", cleaned):
-        for m in PROMISE_RE.finditer(sentence):
-            prefix = sentence[max(0, m.start() - 40):m.start()]
-            if not NEGATION_BEFORE_RE.search(prefix):
-                snippet = sentence.strip()[:100]
-                violations.append((
-                    "R-VOICE-01",
-                    "<reply>",
-                    f'do not promise reminders Seraph cannot send ("{snippet}"); say steps are saved in now.md',
-                ))
-                return
+        if check_first_line_pass(plan_dir / "02_rules" / "output" / "check.md") and st in ("intake", "researching"):
+            violations.append(("R-STATUS-01", rel, f"02_rules check passed but plan status is still `{st}` (expected `planning`)"))
 
 
 def iter_live_cards(code_root, data_root=None):
@@ -883,7 +756,7 @@ def iter_live_cards(code_root, data_root=None):
         "life/places/*.md",
         "docs/*.md",
         "plans/*/CONTEXT.md",
-        "plans/*/05_guide/output/steps/*.md",
+        "plans/*/03_steps/output/*.md",
     ):
         for p in sorted(droot.glob(pattern)):
             if p.is_file() and p.name != "_index.md":
@@ -978,7 +851,7 @@ def run_file_mode(code_root, target_path, data_root=None):
     return violations, 1
 
 
-def run_turn_mode(code_root, message="", data_root=None):
+def run_turn_mode(code_root, data_root=None):
     droot = data_root or code_root
     violations = []
     checked = 0
@@ -1015,13 +888,12 @@ def run_turn_mode(code_root, message="", data_root=None):
             continue
         check_raw_secrets_text(rel, text, violations)
     check_plan_statuses(droot, violations)
-    check_message_promises(message, violations)
     return violations, checked
 
 
 def run_all_mode(code_root, release=False, data_root=None):
     droot = data_root or code_root
-    violations, checked = run_turn_mode(code_root, message="", data_root=droot)
+    violations, checked = run_turn_mode(code_root, data_root=droot)
     if release:
         check_git_privacy(code_root, violations, include_all_tracked=True)
     run_quotes_check(code_root, violations)
@@ -1327,7 +1199,7 @@ def _run_hook_mode_inner(code_root, agent, data_root=None):
             or payload.get("conversationId")
             or "default"
         )
-        violations, _ = run_turn_mode(code_root, message=extract_hook_message(payload), data_root=droot)
+        violations, _ = run_turn_mode(code_root, data_root=droot)
         violations = dedupe(violations)
         if not violations:
             check_and_bump_retry(code_root, session_id, has_violations=False)
@@ -1379,9 +1251,6 @@ def _run_hook_mode_inner(code_root, agent, data_root=None):
     if agent == "gemini":
         print(json.dumps({"decision": "deny", "reason": reason}, ensure_ascii=False))
         return 0
-    if agent == "cursor" and is_stop:
-        print(json.dumps({"followup_message": reason}, ensure_ascii=False))
-        return 0
     print(reason, file=sys.stderr)
     return 2
 
@@ -1404,12 +1273,10 @@ def main():
     parser.add_argument("--turn", action="store_true", help="Run end-of-turn checks across open plans and cards")
     parser.add_argument("--all", dest="run_all", action="store_true", help="Run full workspace check (turn + quotes + links)")
     parser.add_argument("--release", action="store_true", help="Include strict tracked-private-file git audit")
-    parser.add_argument("--message", default="", help="Assistant reply text to check with --turn")
-    parser.add_argument("--message-file", help="Path to a file holding assistant reply text for --turn")
     parser.add_argument("--hook", action="store_true", help="Read agent hook JSON from stdin and emit agent-specific response")
     parser.add_argument(
         "--agent",
-        choices=("claude", "codex", "gemini", "antigravity", "cursor", "copilot", "opencode"),
+        choices=("claude", "codex", "gemini", "antigravity"),
         default="claude",
         help="Agent dialect when running with --hook",
     )
@@ -1421,14 +1288,10 @@ def main():
     if args.hook:
         sys.exit(run_hook_mode(code_root, args.agent, data_root=data_root))
 
-    message = args.message
-    if args.message_file:
-        message = Path(args.message_file).read_text(encoding="utf-8-sig", errors="replace")
-
     if args.file_path:
         violations, checked = run_file_mode(code_root, args.file_path, data_root=data_root)
     elif args.turn:
-        violations, checked = run_turn_mode(code_root, message=message, data_root=data_root)
+        violations, checked = run_turn_mode(code_root, data_root=data_root)
     else:
         violations, checked = run_all_mode(code_root, release=args.release, data_root=data_root)
 

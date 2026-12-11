@@ -8,11 +8,9 @@
 !/CONTEXT.md
 !/LICENSE
 !/README.md
-!/ARCHITECTURE.md
 !/SECURITY.md
 !/CONTRIBUTING.md
 !/.gitignore
-!/.betterleaks.toml
 !/.mcp.json
 !/plugin.json
 !/mcp_config.json

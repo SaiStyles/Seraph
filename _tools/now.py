@@ -15,7 +15,7 @@ Standard library only.
 
 It reads:
   plans/*/CONTEXT.md                       status, title, opened, depends-on, uses, starts, ends, docs-valid-*
-  plans/*/05_guide/output/steps/*.md       status, due, blocked-by, claims, amount, currency, flow, recurs, until, paid
+  plans/*/03_steps/output/*.md             status, due, blocked-by, claims, amount, currency, flow, recurs, until, paid
   docs/*.md                                expires, description, used-by
   commons/claims/**/*.md                   expires (only claims an open step cites)
 A plan archived in _archive/plans/ counts as done. It also rebuilds plans/_index.md (via index.py).
@@ -265,7 +265,7 @@ def find_clashes(plans, docs, today, plan_soon_days=60):
                 clashes.append((s, f"dep|{slug}|{rel}|{due}",
                                 f"{plan_link(slug)} starts {s}, but it waits on {plan_link(dep)}, "
                                 f"where [{desc}]({rel}) is not due until {due}."))
-            if not q["steps"] and q["status"] in ("intake", "researching", "verifying", "planning") \
+            if not q["steps"] and q["status"] in ("intake", "researching", "planning") \
                     and (s - today).days <= plan_soon_days:
                 clashes.append((s, f"dep|{slug}|{dep}|unplanned|{s}",
                                 f"{plan_link(slug)} starts {s}, but {plan_link(dep)}, which it waits on, "
@@ -483,7 +483,7 @@ def main():
             "status": plan_st,
             "steps": [],
         }
-        if plan_st in ("intake", "researching", "verifying", "planning"):
+        if plan_st in ("intake", "researching", "planning"):
             title = str(f.get("title") or slug).strip()
             opened = str(f.get("opened") or "").strip()
             parts_meta = [plan_st] + ([f"opened {opened}"] if opened else [])
@@ -494,10 +494,12 @@ def main():
         for dep in as_list(f.get("depends-on")):
             if dep not in done:
                 waiting.append(f"- {slug} waits on plan {dep}")
-        steps_dir = folder / "05_guide" / "output" / "steps"
+        steps_dir = folder / "03_steps" / "output"
         if not steps_dir.is_dir():
             continue
         for step in sorted(steps_dir.glob("*.md")):
+            if step.name in ("check.md", "_index.md"):
+                continue
             s = front(step)
             if status(s) in ("done", "skipped"):
                 continue

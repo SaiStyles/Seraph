@@ -1,14 +1,13 @@
 #!/usr/bin/env python3
-"""Door 2 & shared tool layer: stdio-only MCP server for Seraph (official MCP Python SDK v2).
+"""Stdio MCP server for Seraph (official MCP Python SDK).
 
-Exposes 7 Seraph-specific tools with:
-  - Strict realpath component containment (mitigates symlink & prefix-match escapes)
-  - Two-tier SERAPH_DATA_DIR separation (private cards vs. public commons)
-  - Server-side R-PRIV-03 refusal of raw IDs/secrets on write
-  - Server-side stage-gate enforcement (`advance_stage` refuses if prior check.md != pass)
+Nine tools over the same files an agent edits by hand, with:
+  - realpath containment (no symlink or prefix escapes), private cards in the data folder
+  - server-side refusal of raw IDs and secrets on write (R-PRIV-03)
+  - stage gates: `advance_stage` refuses until the rules stage's check.md says pass
 
-Run (after `pip install -e "./doors[mcp]"`):
-    python3 doors/mcp_server.py [--root DIR] [--data-dir DIR]
+Run:
+    uv run --no-project --with mcp doors/mcp_server.py [--root DIR] [--data-dir DIR]
 
 Core `SeraphEngine` class is 100% Python stdlib so it can be unit-tested without optional deps.
 """
@@ -29,7 +28,7 @@ import check as seraph_check  # noqa: E402
 
 ALLOWED_PRIVATE_TOP = {"USER.md", "life", "docs", "plans", "now.md"}
 ALLOWED_PUBLIC_TOP = {"commons"}
-VALID_PLAN_STATUSES = ("intake", "researching", "verifying", "planning", "active", "done")
+VALID_PLAN_STATUSES = ("intake", "researching", "planning", "active", "done")
 
 
 class SeraphSecurityError(ValueError):
@@ -211,24 +210,19 @@ class SeraphEngine:
         front, _ = seraph_check.parse_front(text)
         front = front or {}
         cur_st = str(front.get("status") or "").strip().lower()
-        size = str(front.get("size") or "").strip().lower()
 
-        if st in ("verifying", "planning", "active", "done"):
-            if not seraph_check.check_first_line_pass(plan_dir / "02_research" / "output" / "check.md"):
-                raise SeraphSecurityError(f"cannot advance to `{st}`: 02_research/output/check.md is missing or not `pass`")
         if st in ("planning", "active", "done"):
-            if not seraph_check.check_first_line_pass(plan_dir / "03_verify" / "output" / "check.md"):
-                raise SeraphSecurityError(f"cannot advance to `{st}`: 03_verify/output/check.md is missing or not `pass`")
-        if st in ("active", "done") and size == "full":
-            if not seraph_check.check_first_line_pass(plan_dir / "04_plan" / "output" / "check.md"):
-                raise SeraphSecurityError(f"cannot advance full plan to `{st}`: 04_plan/output/check.md is missing or not `pass`")
+            if not seraph_check.check_first_line_pass(plan_dir / "02_rules" / "output" / "check.md"):
+                raise SeraphSecurityError(f"cannot advance to `{st}`: 02_rules/output/check.md is missing or not `pass`")
         if st == "done":
             if cur_st != "active":
                 raise SeraphSecurityError(f"cannot mark plan `done` from `{cur_st}` (must reach `active` first)")
-            steps_dir = plan_dir / "05_guide" / "output" / "steps"
+            steps_dir = plan_dir / "03_steps" / "output"
             open_steps = []
             if steps_dir.is_dir():
                 for sf in sorted(steps_dir.glob("*.md")):
+                    if sf.name in ("check.md", "_index.md"):
+                        continue
                     sf_front, _ = seraph_check.parse_front(sf.read_text(encoding="utf-8-sig", errors="replace"))
                     if str((sf_front or {}).get("status", "")).strip().lower() == "todo":
                         open_steps.append(sf.name)
@@ -271,7 +265,7 @@ class SeraphEngine:
         if mode == "all":
             violations, checked = seraph_check.run_all_mode(self.code_root, release=False, data_root=self.data_root)
         else:
-            violations, checked = seraph_check.run_turn_mode(self.code_root, message="", data_root=self.data_root)
+            violations, checked = seraph_check.run_turn_mode(self.code_root, data_root=self.data_root)
         violations = seraph_check.dedupe(violations)
         return {
             "ok": not violations,
@@ -287,7 +281,7 @@ def run_mcp_stdio(engine):
         try:
             from mcp.server.fastmcp import FastMCP as MCPServer  # fallback for SDK 1.x
         except ImportError:
-            sys.exit("MCP Python SDK not installed. Run: pip install -e './doors[mcp]'")
+            sys.exit("MCP Python SDK not installed. Run: pip install mcp")
 
     mcp = MCPServer("seraph")
 
@@ -318,7 +312,7 @@ def run_mcp_stdio(engine):
 
     @mcp.tool()
     def seraph_advance_stage(plan_slug: str, new_status: str) -> str:
-        """Advance a plan's status only after verifying the previous stage's check.md passed."""
+        """Advance a plan's status; planning and later need the rules stage's check.md to say pass."""
         return json.dumps(engine.advance_stage(plan_slug=plan_slug, new_status=new_status), indent=2, ensure_ascii=False)
 
     @mcp.tool()
@@ -350,7 +344,7 @@ def run_mcp_stdio(engine):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Seraph stdio MCP server (Door 2 & Door 3 tool layer).")
+    ap = argparse.ArgumentParser(description="Seraph stdio MCP server.")
     ap.add_argument("--root", help="Seraph code root (defaults to repo root)")
     ap.add_argument("--data-dir", help="Private data folder (overrides SERAPH_DATA_DIR / .seraph-data)")
     args = ap.parse_args()
