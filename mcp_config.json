@@ -1,8 +1,12 @@
 {
   "mcpServers": {
     "seraph": {
-      "command": "python3",
+      "command": "uv",
       "args": [
+        "run",
+        "--no-project",
+        "--with",
+        "mcp",
         "${PLUGIN_ROOT}/doors/mcp_server.py"
       ]
     }

@@ -1,0 +1,273 @@
+#!/usr/bin/env python3
+"""Permanent stdlib regression test suite for Seraph guardrails, provenance, MCP, hooks, and now.py.
+
+Run:
+    python3 -I -m unittest discover -s tests -v
+"""
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "_tools"))
+sys.path.insert(0, str(ROOT / "doors"))
+
+import check  # noqa: E402
+import fetch  # noqa: E402
+import quotes  # noqa: E402
+from mcp_server import SeraphEngine, SeraphSecurityError  # noqa: E402
+
+
+class TestSecretScanner(unittest.TestCase):
+    def test_unspaced_and_variant_ibans_and_cards_caught(self):
+        cases = [
+            ("IBAN DE89370400440532013000", "IBAN"),
+            ("BE68539007547034", "IBAN"),
+            ("iban de89 3704 0044 0532 0130 00", "IBAN"),
+            ("DE89.3704.0044.0532.0130.00", "IBAN"),
+            ("DE89\u200b370400440532013000", "IBAN"),
+            ("DE89\u2060370400440532013000", "IBAN"),
+            ("https://bank.de/?iban=DE89370400440532013000", "IBAN"),
+            ("card 4111111111111111", "payment card number"),
+            ("4111.1111.1111.1111", "payment card number"),
+            ("4111/1111/1111/1111", "payment card number"),
+            ("SSN 123 45 6789", "US SSN"),
+            ("SSN: 123456789", "US SSN"),
+            ("SSN (from the card my mum keeps in the drawer): 123-45-6789", "US SSN"),
+            ("Aadhaar card number of my father is 2345 6789 0124", "Aadhaar number"),
+            ("UID 2345 6789 0124", "Aadhaar number"),
+            ("आधार 2345 6789 0124", "Aadhaar number"),
+            ("Steuer-ID 65 929 970 489", "German Steuer-ID"),
+            ("pan abcpe1234f", "Indian PAN"),
+            ("PPSN 1234567T", "Irish PPSN"),
+            ("PESEL 44051401359", "Polish PESEL"),
+            ("Reisepassnummer C01X00T47", "passport or national ID number"),
+            ("Pass Nr. C01X00T47", "passport or national ID number"),
+            ("numer paszportu EA1234567", "passport or national ID number"),
+            ("nr dowodu osobistego ABC123456", "passport or national ID number"),
+            ("-----BEGIN PGP PRIVATE KEY BLOCK-----", "private key or API token"),
+            ("sk_live_" + "1234567890abcdef12345678", "private key or API token"),
+            ("github_pat_" + "1234567890abcdef12345678", "private key or API token"),
+            ("xoxb-" + "1234567890-abcdef", "private key or API token"),
+            ("AIza" + "SyDaGmWKa4JsXZ-HjGw7ISLn_3namBGqeQE", "private key or API token"),
+        ]
+        for text, expected in cases:
+            with self.subTest(text=text):
+                self.assertIn(expected, check.scan_raw_secrets(text))
+
+    def test_false_positives_suppressed(self):
+        clean_samples = [
+            "Amazon.de order 805979998169",
+            "Rechnung Nr. 4610085427120",
+            "Aktenzeichen 123-45-6789",
+            "https://shop.example.com/orders/4714100819833283",
+            "https://shop.example.com/orders/4111111111111111",
+            "Passport expires 2031-05-10, vault-ref: Bitwarden > Passports",
+        ]
+        for text in clean_samples:
+            with self.subTest(text=text):
+                self.assertEqual(check.scan_raw_secrets(text), [])
+
+    def test_authority_iban_in_public_raw_source_allowed(self):
+        violations = []
+        check.check_raw_secrets_text(
+            "commons/sources/raw/bundeskasse-fee.md",
+            "Überweisen Sie die Gebühr an die Bundeskasse, IBAN DE89 3704 0044 0532 0130 00.",
+            violations,
+        )
+        self.assertEqual(violations, [])
+
+
+class TestQuotesAndProvenance(unittest.TestCase):
+    def test_word_boundaries_and_multilingual_negations(self):
+        self.assertIsNotNone(quotes.match_in_order(["5 monaten unverändert ist"], "seit 15 monaten unverändert ist")[0])
+        self.assertIsNotNone(quotes.match_in_order(["wirksam"], "ist unwirksam")[0])
+        for neg in ("nicht", "kein", "unwirksam", "nie", "bez", "pas", "sans"):
+            self.assertIsNotNone(quotes.NEGATION.search(neg))
+        err, _, _ = quotes.check_quote("3", "k", None, {"k": ("plain", "1 2 3 4")})
+        self.assertIsNotNone(err)
+
+    def test_header_stripping_blocks_metadata_quotes(self):
+        raw = "URL: https://example.gov/law\nFinal URL: https://example.gov/law\nFetched: 2026-12-09\nPublisher: BMJ\nSHA256: " + ("a" * 64) + "\n\nActual statutory body text here.\n"
+        body, hdrs = quotes.strip_raw_headers(raw)
+        self.assertNotIn("Publisher", body)
+        self.assertIn("Actual statutory body text here.", body)
+        self.assertEqual(hdrs.get("publisher"), "BMJ")
+
+    def test_ssrf_guard_blocks_internal_urls(self):
+        for bad in (
+            "file:///etc/passwd",
+            "http://127.0.0.1:8766/",
+            "http://localhost/admin",
+            "http://169.254.169.254/latest/meta-data/",
+            "http://10.0.0.1/",
+            "http://192.168.1.1/",
+            "http://[::1]/",
+        ):
+            with self.subTest(url=bad):
+                self.assertIsNotNone(fetch.validate_public_url(bad))
+
+
+class TestSandboxEndToEnd(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.base = Path(self.tmp.name)
+        self.S = self.base / "S"
+        self.D = self.base / "D"
+        self.R = self.base / "R"
+        self.outside = self.base / "outside"
+        for p in (
+            self.D / "life" / "people",
+            self.D / "plans" / "p1" / "01_intake" / "output",
+            self.D / "plans" / "p1" / "05_guide" / "output" / "steps",
+            self.R,
+            self.outside,
+        ):
+            p.mkdir(parents=True, exist_ok=True)
+        res = subprocess.run(
+            [sys.executable, "-I", str(ROOT / "_tools" / "export_public.py"), "--root", str(ROOT), "--out", str(self.S)],
+            capture_output=True, text=True, check=False,
+        )
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+
+    def tearDown(self):
+        for p in Path(tempfile.gettempdir()).glob("seraph-check-retries-*.json"):
+            p.unlink(missing_ok=True)
+        self.tmp.cleanup()
+
+    def _run_hook(self, payload, agent="claude", cwd=None, extra_env=None):
+        env = dict(**(extra_env or {}))
+        return subprocess.run(
+            [sys.executable, "-I", str(self.S / "_tools" / "check.py"), "--root", str(self.S), "--data-dir", str(self.D), "--hook", "--agent", agent],
+            input=json.dumps(payload),
+            text=True,
+            capture_output=True,
+            cwd=str(cwd or self.S),
+            env={**subprocess.os.environ, **env} if extra_env else None,
+            check=False,
+        )
+
+    def test_c2_fake_quote_in_log_md_fails(self):
+        fake = self.S / "commons" / "claims" / "de" / "log.md"
+        fake.write_text(
+            "---\ntype: claim\nwhere: [DE]\nstatus: verified\nchecked: 2026-12-09\nexpires: 2027-06-09\nsources: [gii-bgb-558]\n---\n\n# Fake\n\n## In their words\n- \"Der Mieter muss jeder Mieterhöhung innerhalb von sieben Tagen zustimmen.\" (gii-bgb-558)\n",
+            encoding="utf-8",
+        )
+        res = subprocess.run([sys.executable, "-I", str(self.S / "_tools" / "quotes.py"), str(self.S / "commons")], capture_output=True, text=True)
+        self.assertNotEqual(res.returncode, 0)
+
+    def test_c3_and_n1_text_sha256_tamper_and_pasted_provenance(self):
+        bgb = self.S / "commons" / "sources" / "raw" / "gii-bgb-558.md"
+        orig = bgb.read_text(encoding="utf-8")
+        bgb.write_text(orig.replace("unverändert", "geändert"), encoding="utf-8")
+        res = subprocess.run([sys.executable, "-I", str(self.S / "_tools" / "quotes.py"), str(self.S / "commons")], capture_output=True, text=True)
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("Text-SHA256", res.stdout)
+        bgb.write_text(orig, encoding="utf-8")
+
+        pasted = self.S / "commons" / "sources" / "raw" / "zz-pasted.md"
+        pasted.write_text(
+            "URL: https://example.gov/x\nFetched: 2026-12-11\nPublisher: Gov\nProvenance: pasted-by-user\n\nOfficial pasted rule text goes here clearly.\n",
+            encoding="utf-8",
+        )
+        claim = self.S / "commons" / "claims" / "de" / "zz-pasted-claim.md"
+        claim.write_text(
+            "---\ntype: claim\nwhere: [DE]\nstatus: verified\nchecked: 2026-12-11\nexpires: 2027-06-11\nsources: [zz-pasted]\n---\n# Test\n## In their words\n- \"Official pasted rule text goes here clearly.\" (zz-pasted)\n",
+            encoding="utf-8",
+        )
+        rc = subprocess.run([sys.executable, "-I", str(self.S / "_tools" / "check.py"), "--root", str(self.S), "--file", str(claim)], capture_output=True, text=True)
+        self.assertNotEqual(rc.returncode, 0)
+        self.assertIn("pasted-by-user", rc.stdout)
+
+    def test_mcp_containment_and_n2_status_bypass_blocked(self):
+        eng = SeraphEngine(self.S, self.D)
+        with self.assertRaises(SeraphSecurityError):
+            eng.write_card("commons/sources/raw/fake.md", "fake")
+        with self.assertRaises(SeraphSecurityError):
+            eng.search_commons("", "../../../outside")
+        (self.D / "now.md").write_text("# now\n", encoding="utf-8")
+        (self.D / "life" / "now-alias.md").symlink_to("../now.md")
+        with self.assertRaises(SeraphSecurityError):
+            eng.write_card("life/now-alias.md", "# hand-edited")
+        (self.S / "commons" / "_meta" / "keep-out.txt").write_text("TopSecretPhrase\n", encoding="utf-8")
+        (self.S / "commons" / "claims" / "meta-link").symlink_to("../_meta")
+        with self.assertRaises(SeraphSecurityError):
+            eng.read_card("commons/claims/meta-link/keep-out.txt")
+        with self.assertRaises(SeraphSecurityError):
+            eng.write_card("plans/p2/CONTEXT.md", "---\ntype: plan\ntitle: P2\nstatus: done\n---\n# P2\n")
+        (self.D / "plans" / "p1" / "CONTEXT.md").write_text("---\ntype: plan\ntitle: P1\nstatus: active\nopened: 2026-11-15\n---\n# P1\n", encoding="utf-8")
+        with self.assertRaises(SeraphSecurityError):
+            eng.write_card("plans/p1/CONTEXT.md", "---\ntype: plan\ntitle: P1\nopened: 2026-11-15\n---\n# P1\n")
+
+    def test_hooks_isolation_move_to_no_cwd_and_subdir(self):
+        # Ancestor cwd stays silent
+        r_parent = self._run_hook(
+            {"hook_event_name": "Stop", "cwd": str(self.base), "last_assistant_message": "I will notify you when CI passes."},
+            agent="claude",
+        )
+        self.assertEqual(r_parent.returncode, 0)
+
+        # Unrelated coding repo stays silent
+        r_other = self._run_hook(
+            {"hookEventName": "PreToolUse", "cwd": str(self.R), "workspacePaths": [str(self.R)],
+             "toolCall": {"args": {"Path": str(self.R / "test.py"), "Content": "IBAN DE89370400440532013000"}}},
+            agent="antigravity",
+        )
+        self.assertEqual(json.loads(r_other.stdout).get("decision"), "allow")
+
+        # No-cwd payload inside D falls back to os.getcwd() and catches secrets
+        r_nocwd = self._run_hook(
+            {"hookEventName": "PreToolUse", "toolCall": {"args": {"path": "life/people/me.md", "content": "IBAN DE89370400440532013000"}}},
+            agent="antigravity",
+            cwd=self.D,
+        )
+        self.assertEqual(json.loads(r_nocwd.stdout).get("decision"), "deny")
+
+        # Codex apply_patch *** Move to: caught (even as argv list)
+        r_move = self._run_hook(
+            {"hook_event_name": "PreToolUse", "cwd": str(self.D),
+             "tool_input": {"command": ["apply_patch", f"*** Update File: /tmp/x.md\n*** Move to: {self.D / 'life' / 'people' / 'me.md'}\n+IBAN DE89370400440532013000"]}},
+            agent="codex",
+        )
+        self.assertEqual(r_move.returncode, 2)
+        self.assertIn("R-PRIV-03", r_move.stderr)
+
+        # Subdir PostToolUse resolves against hook_cwd
+        intake = self.D / "plans" / "p1" / "01_intake" / "output" / "intake.md"
+        intake.write_text("IBAN DE89370400440532013000\n", encoding="utf-8")
+        r_sub = self._run_hook(
+            {"hook_event_name": "PostToolUse", "cwd": str(self.D / "plans" / "p1"), "tool_input": {"file_path": "01_intake/output/intake.md"}},
+            agent="claude",
+        )
+        self.assertEqual(r_sub.returncode, 2)
+        self.assertIn("R-PRIV-03", r_sub.stderr)
+        intake.unlink()
+
+    def test_recurring_money_paid_validation_and_ics_exdate(self):
+        (self.D / "plans" / "p1" / "CONTEXT.md").write_text("---\ntype: plan\ntitle: P1\nstatus: active\nopened: 2026-10-01\n---\n# P1\n", encoding="utf-8")
+        step = self.D / "plans" / "p1" / "05_guide" / "output" / "steps" / "rent.md"
+        step.write_text("---\ntype: step\ndescription: Rent\nstatus: todo\ndue: 2026-11-01\nrecurs: monthly\npaid: [5 Dec]\namount: 1200\ncurrency: EUR\nflow: out\n---\n", encoding="utf-8")
+        viols, _ = check.run_file_mode(self.S, str(step), data_root=self.D)
+        self.assertTrue(any(r == "R-DATE-01" for r, _, _ in viols))
+
+        step.write_text("---\ntype: step\ndescription: Rent\nstatus: todo\ndue: 2026-11-01\nrecurs: monthly\npaid: [2026-12-01]\namount: 1200\ncurrency: EUR\nflow: out\n---\n", encoding="utf-8")
+        ics_p = self.base / "out.ics"
+        rn = subprocess.run(
+            [sys.executable, "-I", str(self.S / "_tools" / "now.py"), str(self.S), "--data-dir", str(self.D), "--today", "2026-12-11", "--ics", str(ics_p)],
+            capture_output=True, text=True, check=False,
+        )
+        self.assertEqual(rn.returncode, 0, rn.stdout + rn.stderr)
+        now_md = (self.D / "now.md").read_text(encoding="utf-8")
+        self.assertIn("2026-11-01", now_md)  # unpaid >31d still overdue
+        self.assertNotIn("2026-12-01", now_md)  # paid date skipped
+        self.assertIn("2027-01-01", now_md)  # upcoming occurrence present
+        ics_text = ics_p.read_text(encoding="utf-8")
+        self.assertIn("RRULE:FREQ=MONTHLY", ics_text)
+        self.assertIn("EXDATE;VALUE=DATE:20261201", ics_text)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -12,8 +12,12 @@
   "hooks": "./hooks/hooks.json",
   "mcpServers": {
     "seraph": {
-      "command": "python3",
+      "command": "uv",
       "args": [
+        "run",
+        "--no-project",
+        "--with",
+        "mcp",
         "${CLAUDE_PLUGIN_ROOT}/doors/mcp_server.py"
       ]
     }
