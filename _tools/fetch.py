@@ -18,7 +18,9 @@ import datetime
 import hashlib
 import html.parser
 import io
+import ipaddress
 import re
+import socket
 import sys
 import urllib.error
 import urllib.parse
@@ -43,6 +45,56 @@ CHALLENGE_RE = re.compile(
     r"verify you are human|ddos protection by|performing security verification)",
     re.I,
 )
+COOKIE_SHELL_RE = re.compile(
+    r"\b(?:cookies?|cookie\s+settings|cookie\s+policy|accept\s+all|manage\s+preferences|"
+    r"consent|enable\s+javascript|javascript\s+is\s+required)\b",
+    re.I,
+)
+
+
+def validate_public_url(url):
+    """Reject non-HTTP(S) schemes and any hostname resolving to non-global IPs (anti-SSRF)."""
+    parsed = urllib.parse.urlparse(str(url or ""))
+    if parsed.scheme not in ("http", "https"):
+        return f"disallowed URL scheme `{parsed.scheme or '(none)'}` (only http and https are allowed)"
+    host = (parsed.hostname or "").strip().lower()
+    if not host or host in ("localhost",) or host.endswith((".localhost", ".local", ".internal")):
+        return f"disallowed internal host `{host or '(empty)'}`"
+    try:
+        ip_literal = ipaddress.ip_address(host.strip("[]"))
+    except ValueError:
+        ip_literal = None
+    if ip_literal is not None:
+        if not ip_literal.is_global:
+            return f"disallowed non-public IP address `{ip_literal}`"
+        return None
+    port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    try:
+        infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    except OSError as e:
+        return f"could not resolve host `{host}`: {e}"
+    if not infos:
+        return f"host `{host}` returned no addresses"
+    for _, _, _, _, sockaddr in infos:
+        try:
+            ip = ipaddress.ip_address(sockaddr[0])
+        except ValueError:
+            return f"invalid resolved address for `{host}`"
+        if not ip.is_global:
+            return f"host `{host}` resolves to non-public IP `{ip}`"
+    return None
+
+
+class SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        err = validate_public_url(newurl)
+        if err:
+            raise urllib.error.URLError(f"blocked redirect: {err}")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def build_safe_opener():
+    return urllib.request.build_opener(SafeRedirectHandler())
 
 
 class Text(html.parser.HTMLParser):
@@ -87,7 +139,7 @@ def check_robots(url):
     robots_url = f"{parsed.scheme}://{parsed.netloc}/robots.txt"
     req = urllib.request.Request(robots_url, headers={"User-Agent": USER_AGENT})
     try:
-        with urllib.request.urlopen(req, timeout=8) as resp:
+        with build_safe_opener().open(req, timeout=8) as resp:
             if resp.status >= 400:
                 return True
             raw = resp.read(262144).decode("utf-8", "replace")
@@ -107,7 +159,11 @@ def html_to_text(html_str, main_only=False):
 
 def is_challenge_page(text):
     words = len(text.split())
-    return words < 180 and bool(CHALLENGE_RE.search(text))
+    if words < 180 and bool(CHALLENGE_RE.search(text)):
+        return True
+    if words < 110 and len(COOKIE_SHELL_RE.findall(text)) >= 3:
+        return True
+    return False
 
 
 def extract_pdf_text(body):
@@ -151,12 +207,22 @@ def main():
     ap.add_argument("key", help="kebab-case citation key (saved as commons/sources/raw/<key>.md)")
     ap.add_argument("publisher", nargs="?", default="", help="Publisher or authority name")
     ap.add_argument("--main", action="store_true", help="Prefer <main>/<article>/role=main when substantial")
+    ap.add_argument("--force", action="store_true", help="Overwrite an existing raw source file")
     ap.add_argument("--root", help="Workspace root (defaults to parent of _tools/)")
     args = ap.parse_args()
 
     url, key, publisher = args.url, args.key, args.publisher
     if not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", key):
         sys.exit(f"key must be kebab-case: {key}")
+
+    url_err = validate_public_url(url)
+    if url_err:
+        sys.exit(f"refused URL: {url_err}")
+
+    root = Path(args.root).resolve() if args.root else Path(__file__).resolve().parent.parent
+    dest = root / "commons" / "sources" / "raw" / f"{key}.md"
+    if dest.exists() and not args.force:
+        sys.exit(f"source already exists: {dest.relative_to(root)} (pass --force to overwrite)")
 
     if not check_robots(url):
         sys.exit(
@@ -166,7 +232,7 @@ def main():
 
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     try:
-        with urllib.request.urlopen(req, timeout=30) as resp:
+        with build_safe_opener().open(req, timeout=30) as resp:
             body = resp.read()
             final = resp.geturl()
             ctype = resp.headers.get("Content-Type", "")
@@ -211,8 +277,6 @@ def main():
     else:
         sys.exit(f"not HTML or PDF ({ctype or 'unknown type'}): save it by hand")
 
-    root = Path(args.root).resolve() if args.root else Path(__file__).resolve().parent.parent
-    dest = root / "commons" / "sources" / "raw" / f"{key}.md"
     dest.parent.mkdir(parents=True, exist_ok=True)
     header_lines = [
         f"URL: {url}",

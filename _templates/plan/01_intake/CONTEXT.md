@@ -8,14 +8,14 @@ One job: turn what the user said into a brief, and into general questions the re
 - Reference (every run): `../../../_shared/size-and-risk.md`
 - Reference (every run): `../../../_shared/voice.md`
 - Reference (only the cards this moment touches): `../../../life/people/<slug>.md`, `../../../life/places/<slug>.md`, `../../../docs/<slug>.md`
-- Reference (if it exists for the country): `../../../commons/playbooks/<cc>/_index.md`, then only the one matching playbook
+- Reference (if any exist for the country): list `../../../commons/playbooks/<cc>/*.md`, then open only the one matching playbook
 
 Do NOT load: other plans, `commons/claims/`, `commons/sources/raw/`, cards this moment does not touch.
 
 ## Process
 1. If the moment is urgent, first tell the user the immediate steps, per Urgent moments in `size-and-risk.md`.
 2. Write the user's request, in their words, at the top of `output/intake.md`. A side question they raise ("can she get Irish citizenship?") goes into `questions.md` too, or stays listed as open.
-3. Read only the cards the moment touches. List them under `uses:` in `../CONTEXT.md`, as paths from the workspace root. If `commons/playbooks/<cc>/_index.md` lists a matching playbook, read it for its first questions and traps.
+3. Read only the cards the moment touches. List them under `uses:` in `../CONTEXT.md`, as paths from the workspace root. List `commons/playbooks/<cc>/*.md` and, if a matching playbook exists, read it for its first questions and traps.
 4. Ask what is missing, a few questions at a time: where (countries), when, who is involved (and whether the user may act for them), budget, constraints, what done looks like, and the knock-on changes this kind of event usually brings (address, tax, benefits). Follow up what their words hint at about someone's health, capacity or money ("she gets confused"). Do not ask what a card already answers.
 5. Propose a size and a risk from `size-and-risk.md`, each with one line of why.
 6. If another open plan must happen first (a passport renewal before a trip), add its slug to `depends-on:` in `../CONTEXT.md`.

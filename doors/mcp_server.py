@@ -68,13 +68,24 @@ class SeraphEngine:
             parent_real = Path(os.path.realpath(candidate.parent))
             target_real = parent_real / candidate.name
         try:
-            target_real.relative_to(base_real)
+            resolved_rel = target_real.relative_to(base_real).as_posix()
         except ValueError as exc:
             raise SeraphSecurityError(f"symlink or path escape blocked: {rel_path}") from exc
 
         rel_norm = "/".join(parts)
-        if write and seraph_check.is_generated_path(rel_norm):
-            raise SeraphSecurityError(f"[R-GEN-01] cannot write generated file `{rel_norm}`; run seraph_now instead")
+        resolved_parts_low = [p.lower() for p in resolved_rel.split("/") if p]
+        req_parts_low = [p.lower() for p in parts]
+        if (len(req_parts_low) > 1 and req_parts_low[0] == "commons" and req_parts_low[1] == "_meta") or (
+            len(resolved_parts_low) > 1 and resolved_parts_low[0] == "commons" and resolved_parts_low[1] == "_meta"
+        ):
+            raise SeraphSecurityError("access to commons/_meta/ is denied")
+        if write:
+            if (len(req_parts_low) >= 3 and req_parts_low[:3] == ["commons", "sources", "raw"]) or (
+                len(resolved_parts_low) >= 3 and resolved_parts_low[:3] == ["commons", "sources", "raw"]
+            ):
+                raise SeraphSecurityError("raw sources must be fetched via fetch_source, not write_card")
+            if seraph_check.is_generated_path(rel_norm.lower()) or seraph_check.is_generated_path(resolved_rel.lower()):
+                raise SeraphSecurityError(f"[R-GEN-01] cannot write generated file `{resolved_rel}`; run seraph_now instead")
         return target_real, rel_norm
 
     def now(self, days=30, today=""):
@@ -115,6 +126,15 @@ class SeraphEngine:
 
     def write_card(self, rel_path, content):
         target, rel_norm = self._safe_resolve(rel_path, write=True)
+        if re.match(r"^plans/[^/]+/CONTEXT\.md$", rel_norm, re.I) and target.is_file():
+            old_front, _ = seraph_check.parse_front(target.read_text(encoding="utf-8-sig", errors="replace"))
+            new_front, _ = seraph_check.parse_front(content)
+            old_st = str((old_front or {}).get("status", "")).strip().lower()
+            new_st = str((new_front or {}).get("status", "")).strip().lower()
+            if old_st and new_st and old_st != new_st:
+                raise SeraphSecurityError(
+                    f"cannot change plan status `{old_st}` -> `{new_st}` via write_card; use advance_stage"
+                )
         violations = []
         seraph_check.check_raw_secrets_text(rel_norm, content, violations)
         if rel_norm.startswith("commons/"):
@@ -135,17 +155,24 @@ class SeraphEngine:
     def search_commons(self, query, country=""):
         q = query.strip().lower()
         cc = country.strip().lower()
+        if cc and not re.fullmatch(r"[a-z]{2}", cc):
+            raise SeraphSecurityError(f"invalid country code `{country}` (expected 2-letter ISO code like `de` or `ie`)")
         hits = []
         for kind in ("playbooks", "claims"):
             base = self.code_root / "commons" / kind
             if not base.is_dir():
                 continue
+            base_real = Path(os.path.realpath(base))
             dirs = [base / cc] if cc else sorted(d for d in base.iterdir() if d.is_dir())
             for d in dirs:
                 if not d.is_dir():
                     continue
                 for md in sorted(d.glob("*.md")):
                     if md.name == "_index.md":
+                        continue
+                    try:
+                        Path(os.path.realpath(md)).relative_to(base_real)
+                    except ValueError:
                         continue
                     text = md.read_text(encoding="utf-8-sig", errors="replace")
                     if not q or q in text.lower() or q in md.stem.lower():
@@ -166,24 +193,28 @@ class SeraphEngine:
         st = new_status.strip().lower()
         if st not in VALID_PLAN_STATUSES:
             raise SeraphSecurityError(f"invalid status `{st}`; allowed: {', '.join(VALID_PLAN_STATUSES)}")
-        ctx = self.data_root / "plans" / plan_slug / "CONTEXT.md"
+        ctx, _ = self._safe_resolve(f"plans/{plan_slug}/CONTEXT.md", write=True)
         if not ctx.is_file():
             raise FileNotFoundError(f"plan not found: plans/{plan_slug}/CONTEXT.md")
         plan_dir = ctx.parent
         text = ctx.read_text(encoding="utf-8-sig")
         front, _ = seraph_check.parse_front(text)
         front = front or {}
+        cur_st = str(front.get("status") or "").strip().lower()
         size = str(front.get("size") or "").strip().lower()
 
-        if st == "verifying" and not seraph_check.check_first_line_pass(plan_dir / "02_research" / "output" / "check.md"):
-            raise SeraphSecurityError("cannot advance to `verifying`: 02_research/output/check.md is missing or not `pass`")
-        if st in ("planning", "active"):
+        if st in ("verifying", "planning", "active", "done"):
+            if not seraph_check.check_first_line_pass(plan_dir / "02_research" / "output" / "check.md"):
+                raise SeraphSecurityError(f"cannot advance to `{st}`: 02_research/output/check.md is missing or not `pass`")
+        if st in ("planning", "active", "done"):
             if not seraph_check.check_first_line_pass(plan_dir / "03_verify" / "output" / "check.md"):
                 raise SeraphSecurityError(f"cannot advance to `{st}`: 03_verify/output/check.md is missing or not `pass`")
-        if st == "active" and size == "full":
+        if st in ("active", "done") and size == "full":
             if not seraph_check.check_first_line_pass(plan_dir / "04_plan" / "output" / "check.md"):
-                raise SeraphSecurityError("cannot advance full plan to `active`: 04_plan/output/check.md is missing or not `pass`")
+                raise SeraphSecurityError(f"cannot advance full plan to `{st}`: 04_plan/output/check.md is missing or not `pass`")
         if st == "done":
+            if cur_st != "active":
+                raise SeraphSecurityError(f"cannot mark plan `done` from `{cur_st}` (must reach `active` first)")
             steps_dir = plan_dir / "05_guide" / "output" / "steps"
             open_steps = []
             if steps_dir.is_dir():

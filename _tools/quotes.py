@@ -30,8 +30,9 @@ try:
 except Exception:
     pass
 
-SKIP_DIRS = {"raw", "_meta", "_tools", "_templates", ".git"}
+SKIP_DIRS = {"_meta", "_tools", "_templates", ".git"}
 NOT_NOTES = {"index.md", "_index.md", "log.md", "agents.md", "claude.md", "gemini.md", "context.md"}
+CARD_TYPE_RE = re.compile(r"\A---\s*\n(?:.*?\n)?type:\s*[\"']?(claim|playbook)[\"']?\s*(?:#.*)?\n.*?---", re.S | re.I)
 TIME = r"\d+(?::\d+)+"
 QUOTE = re.compile(r'"([^"\n]+?)"\s*\(([A-Za-z0-9_.-]+)(?:\s+([^)]*))?\)')
 ANY_QUOTE = re.compile(r'"([^"\n]+)"')
@@ -40,16 +41,24 @@ PAGE_POSITION = re.compile(r"(?:\bpp?\.?|\bpages?)\s*(\d+)(?:\s*[–-]\s*(\d+))?
 PAGE_LINE = re.compile(r"^\s*\[?page\s+(\d+)\]?\s*$", re.I)
 CITATION_LIKE = re.compile(rf"{TIME}|\bpp?\.?\s*\d+|\bpages?\b|§", re.I)
 WORDS_HEADING = re.compile(r"#{1,6}\s*in\s+(their|his|her|the speaker'?s?)\s+words", re.I)
-NEGATION = re.compile(r"\b(never|not|no|none|nothing|nobody|without|cannot|neither|nor|hardly|"
-                      r"cant|dont|doesnt|didnt|isnt|arent|wasnt|werent|wont|wouldnt|shouldnt|couldnt)\b")
+NEGATION = re.compile(
+    r"\b(never|not|no|none|nothing|nobody|without|cannot|neither|nor|hardly|"
+    r"cant|dont|doesnt|didnt|isnt|arent|wasnt|werent|wont|wouldnt|shouldnt|couldnt|"
+    r"nicht|kein|keine|keinen|keiner|keinem|keines|niemals|ohne|unwirksam|unzulässig|ausgeschlossen|"
+    r"nie|bez|nigdy|brak|nieważne|"
+    r"ne|pas|jamais|aucun|aucune|sans)\b"
+)
+MIN_QUOTE_WORDS = 3
 
 problems, warnings, cuts = [], [], []
 
 
 def norm(s):
-    # Seraph change: Unicode-aware (keeps å, ü, Devanagari, Cyrillic...). The ICM original kept only a-z0-9,
-    # so a quote in a non-Latin script normalized to "" and matched any source.
-    s = unicodedata.normalize("NFKC", s).casefold().replace("’", "'").replace("'", "")
+    # Seraph change: Unicode-aware (keeps å, ü, Devanagari, Cyrillic...) and splits glued superscript
+    # sentence numbers (e.g. German statutory `1Bei` -> `1 Bei`) before casefolding.
+    s = unicodedata.normalize("NFKC", s)
+    s = re.sub(r"(?<=\d)(?=[A-ZÄÖÜ])", " ", s)
+    s = s.casefold().replace("’", "'").replace("'", "")
     return re.sub(r"\s+", " ", re.sub(r"[\W_]+", " ", s)).strip()
 
 
@@ -65,21 +74,61 @@ def straighten(text):
 
 
 def match_in_order(pieces, haystack):
-    """Return (missing_piece, gaps): the first piece not found in order, and the text between pieces."""
+    """Return (missing_piece, gaps): whole-word matching in order, and the text between pieces."""
+    padded = f" {haystack} "
     pos, gaps = 0, []
     for k, piece in enumerate(pieces):
-        i = haystack.find(piece, pos)
+        needle = f" {piece} "
+        i = padded.find(needle, pos)
         if i < 0:
             return piece, gaps
         if k:
-            gaps.append(haystack[pos:i])
-        pos = i + len(piece)
+            gaps.append(padded[pos:i].strip())
+        pos = i + len(needle) - 1  # keep trailing space available as boundary for next piece
     return None, gaps
+
+
+def strip_raw_headers(text):
+    """Strip fetch.py metadata header block so quotes cannot match URL/Publisher/SHA256 headers."""
+    lines = text.splitlines()
+    if not lines:
+        return text, {}
+    headers = {}
+    idx = 0
+    while idx < len(lines):
+        ln = lines[idx]
+        if not ln.strip():
+            if headers:
+                return "\n".join(lines[idx + 1:]), headers
+            break
+        m = re.match(r"^([A-Za-z0-9_ -]+):\s*(.*)$", ln)
+        if not m:
+            break
+        headers[m.group(1).lower()] = m.group(2).strip()
+        idx += 1
+    return text, {}
+
+
+def check_raw_headers(key, headers):
+    if not headers:
+        problems.append(f"sources/raw/{key}: missing provenance header block (URL / Fetched / SHA256 or Provenance: pasted-by-user)")
+        return
+    if headers.get("provenance", "").lower() == "pasted-by-user":
+        return
+    url = headers.get("url", "")
+    if not re.match(r"^https?://\S+$", url, re.I):
+        problems.append(f"sources/raw/{key}: missing or invalid `URL: http(s)://...` header")
+    fetched = headers.get("fetched", "")
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", fetched):
+        problems.append(f"sources/raw/{key}: missing or invalid `Fetched: YYYY-MM-DD` header")
+    sha = headers.get("sha256", "")
+    if not re.fullmatch(r"[0-9a-fA-F]{64}", sha):
+        problems.append(f"sources/raw/{key}: missing or invalid 64-hex `SHA256:` header")
 
 
 def load_sources(root):
     raw = root / "sources" / "raw"
-    files = {p.stem: p for p in sorted(raw.glob("*")) if p.is_file()} if raw.exists() else {}
+    files = {p.stem: p for p in sorted(raw.glob("*")) if p.is_file() and p.name != ".gitkeep"} if raw.exists() else {}
     aliases = root / "_meta" / "sources.txt"
     if aliases.exists():
         for line in aliases.read_text(encoding="utf-8-sig").splitlines():
@@ -91,7 +140,9 @@ def load_sources(root):
                     problems.append(f"_meta/sources.txt: {key} -> {name} is not in sources/raw/")
     sources = {}
     for key, path in files.items():
-        text = path.read_text(encoding="utf-8-sig", errors="replace")
+        raw_text = path.read_text(encoding="utf-8-sig", errors="replace")
+        text, headers = strip_raw_headers(raw_text)
+        check_raw_headers(key, headers)
         paras = []
         for line in text.splitlines():
             m = re.match(rf"\s*(?:\*\*)?\[({TIME})\](?:\*\*)?\s*(.*)", line)
@@ -120,6 +171,8 @@ def check_quote(text, key, position, sources):
     pieces = [norm(p) for p in re.split(r"\.\.\.|…", text) if norm(p)]
     if not pieces:
         return "the quote has no words left to check", None, []
+    if sum(len(p.split()) for p in pieces) < MIN_QUOTE_WORDS:
+        return f"quote is too short to verify (minimum {MIN_QUOTE_WORDS} words)", None, []
     if len(pieces) > 1 and any(len(p.split()) < 2 for p in pieces):
         return "a piece of a cut quote is too short to verify", None, []
     kind, data = sources[key]
@@ -163,7 +216,13 @@ def body_of(text):
 def keep_out_patterns(root):
     path = root / "_meta" / "keep-out.txt"
     lines = (x.strip() for x in path.read_text(encoding="utf-8-sig").splitlines()) if path.exists() else ()
-    return [re.compile(r"(?<!\w)" + re.escape(p) + r"(?!\w)", re.I) for p in lines if p and not p.startswith("#")]
+    pats = []
+    for p in lines:
+        if p and not p.startswith("#"):
+            parts = [re.escape(tok) for tok in re.split(r"[\s-]+", p) if tok]
+            if parts:
+                pats.append(re.compile(r"(?<!\w)" + r"[\s-]+".join(parts) + r"(?!\w)", re.I))
+    return pats
 
 
 def check_words_sections(rel, body, sources):
@@ -184,14 +243,18 @@ def main():
     sources = load_sources(root)
     keep_out = keep_out_patterns(root)
 
-    files = sorted(f for f in root.rglob("*.md") if not SKIP_DIRS & set(f.relative_to(root).parts))
+    files = sorted(
+        f for f in root.rglob("*.md")
+        if not (SKIP_DIRS & set(f.relative_to(root).parts))
+        and not f.relative_to(root).as_posix().startswith("sources/raw/")
+    )
     notes, quotes = 0, 0
     for f in files:
         rel = f.relative_to(root).as_posix()
         text = f.read_text(encoding="utf-8-sig", errors="replace")
         if any(p.search(text) for p in keep_out):  # every file, frontmatter included
             problems.append(f"{rel}: contains a phrase from _meta/keep-out.txt")
-        if f.name.lower() in NOT_NOTES:
+        if f.name.lower() in NOT_NOTES and not CARD_TYPE_RE.match(text):
             continue
         notes += 1
         body = body_of(text)

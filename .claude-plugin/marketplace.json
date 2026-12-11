@@ -1,10 +1,10 @@
 {
   "name": "seraph-marketplace",
-  "description": "Seraph — open-source life navigator plugin",
+  "description": "Seraph — personal life-admin harness for your AI agent",
   "plugins": [
     {
       "name": "seraph",
-      "source": "./.claude-plugin/plugin.json"
+      "source": "./"
     }
   ]
 }

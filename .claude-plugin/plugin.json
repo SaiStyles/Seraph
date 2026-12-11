@@ -5,5 +5,13 @@
   "skills": [
     ".agents/skills/seraph"
   ],
-  "mcpServers": ".mcp.json"
+  "hooks": "./hooks/hooks.json",
+  "mcpServers": {
+    "seraph": {
+      "command": "python3",
+      "args": [
+        "${CLAUDE_PLUGIN_ROOT}/doors/mcp_server.py"
+      ]
+    }
+  }
 }

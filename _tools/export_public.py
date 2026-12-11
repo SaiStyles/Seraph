@@ -42,6 +42,7 @@ PUBLIC_DIRS = (
     "assets",
     "commons",
     "doors",
+    "hooks",
     "setup",
     "skills",
     "tests",

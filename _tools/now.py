@@ -83,10 +83,10 @@ def unquote(s):
 
 def parse_date(value):
     s = str(value or "").strip()
-    if len(s) < 10:
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", s):
         return None
     try:
-        return dt.date.fromisoformat(s[:10])
+        return dt.date.fromisoformat(s)
     except ValueError:
         return None
 
@@ -97,7 +97,7 @@ def parse_decimal(value):
         return None
     try:
         d = Decimal(s)
-        return d if d >= 0 else None
+        return d if d.is_finite() and d >= 0 else None
     except InvalidOperation:
         return None
 
@@ -124,11 +124,13 @@ def add_years(d, years):
     return dt.date(year, d.month, day)
 
 
-def expand_money_dates(start, recurs, until, today, soon):
+def expand_recurring_dates(start, recurs, until, today, soon, paid_dates=None):
+    """Expand recurring schedule occurrences in [today-31d, soon] without an arbitrary iteration cap."""
     rec = str(recurs or "").strip().lower()
+    paid = set(paid_dates or ())
     if not rec or rec == "none":
         if start is None or start <= soon:
-            return [start]
+            return [start] if (start is None or start not in paid) else []
         return []
     if start is None:
         return []
@@ -136,21 +138,32 @@ def expand_money_dates(start, recurs, until, today, soon):
     if start > end:
         return []
     floor = today - dt.timedelta(days=31)
+    if rec == "weekly":
+        k = max(0, ((floor - start).days // 7) - 1) if floor > start else 0
+    elif rec == "monthly":
+        k = max(0, (floor.year - start.year) * 12 + (floor.month - start.month) - 1) if floor > start else 0
+    elif rec == "yearly":
+        k = max(0, (floor.year - start.year) - 1) if floor > start else 0
+    else:
+        return []
     dates = []
-    for k in range(120):
+    while True:
         if rec == "weekly":
             occ = start + dt.timedelta(days=7 * k)
         elif rec == "monthly":
             occ = add_months(start, k)
-        elif rec == "yearly":
-            occ = add_years(start, k)
         else:
-            break
+            occ = add_years(start, k)
         if occ > end:
             break
-        if occ >= floor:
+        if occ >= floor and occ not in paid:
             dates.append(occ)
+        k += 1
     return dates
+
+
+def expand_money_dates(start, recurs, until, today, soon, paid_dates=None):
+    return expand_recurring_dates(start, recurs, until, today, soon, paid_dates=paid_dates)
 
 
 def ics_escape(text):
@@ -192,7 +205,9 @@ def write_ics(path, events, today):
         "CALSCALE:GREGORIAN",
         "METHOD:PUBLISH",
     ]
-    for d, uid_seed, summary, desc in sorted(events, key=lambda x: (x[0], x[1])):
+    for ev in sorted(events, key=lambda x: (x[0], x[1])):
+        d, uid_seed, summary, desc = ev[:4]
+        rrule = ev[4] if len(ev) > 4 else ""
         uid = hashlib.sha256(uid_seed.encode("utf-8")).hexdigest()[:24] + "@seraph.local"
         end_d = d + dt.timedelta(days=1)
         lines += [
@@ -201,6 +216,10 @@ def write_ics(path, events, today):
             f"DTSTAMP:{dtstamp}",
             f"DTSTART;VALUE=DATE:{d.strftime('%Y%m%d')}",
             f"DTEND;VALUE=DATE:{end_d.strftime('%Y%m%d')}",
+        ]
+        if rrule:
+            lines.append(f"RRULE:{rrule}")
+        lines += [
             f"SUMMARY:{ics_escape(summary)}",
             f"DESCRIPTION:{ics_escape(desc)}",
             "BEGIN:VALARM",
@@ -278,6 +297,7 @@ def main():
     ap.add_argument("--notify-token", default="", help="Bearer token for ntfy (or SERAPH_NTFY_TOKEN env)")
     ap.add_argument("--notify-state", help="Path to sent-state JSON (default: <root>/.seraph-notify-state.json)")
     ap.add_argument("--notify-detail", action="store_true", help="Include step labels in notification body (self-hosted servers only)")
+    ap.add_argument("--lead-days", type=int, default=3, help="Notify this many days before a deadline in addition to due/overdue (default: 3)")
     ap.add_argument("--dry-run", action="store_true", help="Print notification payload without sending")
     args = ap.parse_args()
 
@@ -291,6 +311,7 @@ def main():
     else:
         today = dt.date.today()
     soon = today + dt.timedelta(days=days)
+    lead_soon = today + dt.timedelta(days=max(0, args.lead_days))
     doc_soon = today + dt.timedelta(days=90)
     doc_urgent = today + dt.timedelta(days=14)
 
@@ -311,10 +332,22 @@ def main():
         done |= {p.name for p in archive_dir.glob("*") if p.is_dir()}
 
     if args.changed:
-        target = args.changed.strip("/")
+        raw_arg = args.changed.strip()
+        p_arg = Path(raw_arg).expanduser()
+        target = None
+        if p_arg.is_absolute():
+            p_res = p_arg.resolve()
+            for base in (root.resolve(), code_root.resolve()):
+                try:
+                    target = p_res.relative_to(base).as_posix()
+                    break
+                except ValueError:
+                    pass
+        if not target:
+            target = raw_arg.replace("\\", "/").lstrip("./").strip("/")
         hits = [
             slug for slug, (_, f) in plans.items()
-            if slug not in done and target in [u.strip("/") for u in as_list(f.get("uses"))]
+            if slug not in done and target in [u.replace("\\", "/").lstrip("./").strip("/") for u in as_list(f.get("uses"))]
         ]
         print("\n".join(f"{slug} uses {target}: revisit it" for slug in hits) or f"no open plan uses {target}")
         return
@@ -324,11 +357,14 @@ def main():
         if slug in done:
             continue
         plan_st = status(f)
-        if plan_st == "intake":
+        if plan_st in ("intake", "researching", "verifying", "planning"):
             title = str(f.get("title") or slug).strip()
             opened = str(f.get("opened") or "").strip()
-            meta = f" (opened {opened})" if opened else ""
-            intake_open.append(f"- [{title}](plans/{slug}/CONTEXT.md){meta}")
+            parts_meta = [plan_st] + ([f"opened {opened}"] if opened else [])
+            intake_open.append(f"- [{title}](plans/{slug}/CONTEXT.md) ({', '.join(parts_meta)})")
+        for c in as_list(f.get("claims")) + [u for u in as_list(f.get("uses")) if str(u).startswith("commons/claims/")]:
+            claim_p = (code_root / c).resolve() if (code_root / c).exists() else (root / c).resolve()
+            cited_claims.setdefault(claim_p, set()).add(slug)
         for dep in as_list(f.get("depends-on")):
             if dep not in done:
                 waiting.append(f"- {slug} waits on plan {dep}")
@@ -344,28 +380,38 @@ def main():
             line = f"[{desc}]({rel}) ({slug})"
             open_blockers = []
             for b in as_list(s.get("blocked-by")):
-                target = (step.parent / b).resolve()
-                if not target.exists() or status(front(target)) not in ("done", "skipped"):
+                target_b = (step.parent / b).resolve()
+                if not target_b.exists() or status(front(target_b)) not in ("done", "skipped"):
                     open_blockers.append(b)
             if open_blockers:
                 blocked.append(f"- {line}, blocked by {', '.join(open_blockers)}")
             d = parse_date(s.get("due"))
+            rec = str(s.get("recurs") or "").strip().lower()
+            until = parse_date(s.get("until"))
+            paid_dates = {pd for pd in (parse_date(x) for x in as_list(s.get("paid"))) if pd}
+            is_recurring = rec in ("weekly", "monthly", "yearly")
             if d:
-                ics_events.append((d, f"{rel}:{d.isoformat()}", f"{desc} ({slug})", f"Seraph step: {rel}"))
-                if d < today:
-                    overdue.append((d, f"- {d} {line}"))
-                    notify_items.append((f"{rel}|{d.isoformat()}", d, f"Overdue: {desc} ({slug})"))
-                elif d <= soon:
-                    due.append((d, f"- {d} {line}"))
-                    if d == today:
-                        notify_items.append((f"{rel}|{d.isoformat()}", d, f"Due today: {desc} ({slug})"))
+                rrule = ""
+                if is_recurring:
+                    rrule = f"FREQ={rec.upper()}" + (f";UNTIL={until.strftime('%Y%m%d')}" if until else "")
+                ics_events.append((d, f"step:{rel}", f"{desc} ({slug})", f"Seraph step: {rel}", rrule))
+                occ_dates = expand_recurring_dates(d, rec, until, today, soon, paid_dates=paid_dates) if is_recurring else ([d] if d not in paid_dates else [])
+                for occ in occ_dates:
+                    if occ < today:
+                        overdue.append((occ, f"- {occ} {line}"))
+                        notify_items.append((f"{rel}|{occ.isoformat()}|due", occ, f"Overdue: {desc} ({slug})"))
+                    elif occ <= soon:
+                        due.append((occ, f"- {occ} {line}"))
+                        if occ == today:
+                            notify_items.append((f"{rel}|{occ.isoformat()}|due", occ, f"Due today: {desc} ({slug})"))
+                        elif occ <= lead_soon:
+                            notify_items.append((f"{rel}|{occ.isoformat()}|lead", occ, f"Due {occ}: {desc} ({slug})"))
             # Optional money fields
             amt = parse_decimal(s.get("amount"))
-            curr = str(s.get("currency") or "").strip().upper()
+            curr = str(s.get("currency") or "").strip()
             flow = str(s.get("flow") or "").strip().lower()
             if amt is not None and re.fullmatch(r"[A-Z]{3}", curr) and flow in ("in", "out"):
-                until = parse_date(s.get("until"))
-                occs = expand_money_dates(d, s.get("recurs"), until, today, soon)
+                occs = expand_money_dates(d, rec, until, today, soon, paid_dates=paid_dates)
                 for occ in occs:
                     bucket = money_totals.setdefault(curr, {"in": Decimal("0"), "out": Decimal("0")})
                     bucket[flow] += amt
@@ -386,7 +432,7 @@ def main():
                 rel = card.relative_to(root).as_posix()
                 word = "expired" if d < today else "expires"
                 expiring.append((d, f"- {d} [{card.stem}]({rel}) {word}"))
-                ics_events.append((d, f"{rel}:{d.isoformat()}", f"{card.stem} {word}", f"Seraph document: {rel}"))
+                ics_events.append((d, f"doc:{rel}", f"{card.stem} {word}", f"Seraph document: {rel}", ""))
                 if d <= doc_urgent:
                     notify_items.append((f"{rel}|{d.isoformat()}", d, f"Doc {word}: {card.stem}"))
 
@@ -394,12 +440,16 @@ def main():
         if not claim.exists():
             stale.append(f"- missing claim {claim.name}, cited by {', '.join(sorted(slugs))}")
             continue
-        d = parse_date(front(claim).get("expires"))
+        cf = front(claim)
+        try:
+            rel = claim.relative_to(code_root).as_posix()
+        except ValueError:
+            rel = claim.relative_to(root).as_posix()
+        cst = status(cf)
+        if cst in ("not checked", "disputed"):
+            stale.append(f"- [{claim.stem}]({rel}) is `{cst}`; verify before relying on it (cited by {', '.join(sorted(slugs))})")
+        d = parse_date(cf.get("expires"))
         if d and d < today:
-            try:
-                rel = claim.relative_to(code_root).as_posix()
-            except ValueError:
-                rel = claim.relative_to(root).as_posix()
             stale.append(f"- [{claim.stem}]({rel}) expired {d}; verify again (cited by {', '.join(sorted(slugs))})")
 
     money_rows = []
