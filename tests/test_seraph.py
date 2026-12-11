@@ -321,5 +321,113 @@ class TestSandboxEndToEnd(unittest.TestCase):
         self.assertIn("EXDATE;VALUE=DATE:20261201", ics_text)
 
 
+class TestClashes(unittest.TestCase):
+    """now.py spots dates that collide across cards, with no model call."""
+
+    def setUp(self):
+        import now
+        self.now = now
+        self.tmp = tempfile.TemporaryDirectory()
+        self.D = Path(self.tmp.name)
+        (self.D / "docs").mkdir()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def plan(self, slug, title, status="active", starts="none", ends="none", months=0, uses=(), depends=(), steps=(),
+             valid_from="ends"):
+        folder = self.D / "plans" / slug
+        (folder / "05_guide" / "output" / "steps").mkdir(parents=True)
+        (folder / "CONTEXT.md").write_text(
+            f'---\ntype: plan\ntitle: "{title}"\nstatus: {status}\nopened: 2026-12-01\nstarts: {starts}\nends: {ends}\n'
+            f"docs-valid-months: {months}\ndocs-valid-from: {valid_from}\nuses: {json.dumps(list(uses))}\ndepends-on: {json.dumps(list(depends))}\n---\n# {title}\n",
+            encoding="utf-8",
+        )
+        for name, desc, due, extra in steps:
+            (folder / "05_guide" / "output" / "steps" / f"{name}.md").write_text(
+                f'---\ntype: step\ndescription: "{desc}"\nstatus: todo\ndue: {due}\n{extra}---\n# {desc}\n', encoding="utf-8"
+            )
+
+    def doc(self, slug, desc, expires):
+        (self.D / "docs" / f"{slug}.md").write_text(
+            f'---\ntype: doc\ndescription: "{desc}"\nkind: passport\nexpires: {expires}\n---\n# {desc}\n', encoding="utf-8"
+        )
+
+    def run_now(self, today="2026-12-11"):
+        r = subprocess.run(
+            [sys.executable, "-I", str(ROOT / "_tools" / "now.py"), str(ROOT), "--data-dir", str(self.D), "--today", today],
+            capture_output=True, text=True, check=False,
+        )
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        text = (self.D / "now.md").read_text(encoding="utf-8")
+        return text.split("## Clashes to sort out", 1)[1].split("\n## ", 1)[0]
+
+    def test_passport_too_short_for_entry_rule(self):
+        self.doc("passport", "Your passport", "2027-07-10")
+        self.plan("2027-03-trip", "Spring trip", starts="2027-03-01", ends="2027-03-15", months=6, uses=["docs/passport.md"])
+        clashes = self.run_now()
+        self.assertIn("Your passport", clashes)
+        self.assertIn("needs it valid until 2027-09-15 (6 months after it ends on 2027-03-15)", clashes)
+
+    def test_rule_counted_from_arrival(self):
+        # An entry rule that counts six months from arrival, not from leaving.
+        self.doc("passport", "Your passport", "2027-08-20")
+        self.plan("2027-03-trip", "Spring trip", starts="2027-03-01", ends="2027-03-15", months=6,
+                  valid_from="starts", uses=["docs/passport.md"])
+        self.assertIn("needs it valid until 2027-09-01 (6 months after it starts on 2027-03-01)", self.run_now())
+        self.doc("passport", "Your passport", "2027-09-05")
+        self.assertEqual(self.run_now().strip(), "- nothing")
+
+    def test_document_must_last_the_whole_plan_even_with_no_rule(self):
+        self.doc("passport", "Your passport", "2027-03-10")
+        self.plan("2027-03-trip", "Spring trip", starts="2027-03-01", ends="2027-03-15", valid_from="starts",
+                  uses=["docs/passport.md"])
+        self.assertIn("expires 2027-03-10, during", self.run_now())
+
+    def test_passport_runs_out_during_trip_and_before_trip(self):
+        self.doc("p1", "Partner's passport", "2027-03-05")
+        self.doc("p2", "Child's passport", "2027-02-01")
+        self.plan("2027-03-trip", "Spring trip", starts="2027-03-01", ends="2027-03-15", uses=["docs/p1.md", "./docs/p2.md"])
+        clashes = self.run_now()
+        self.assertIn("Partner's passport](docs/p1.md) expires 2027-03-05, during", clashes)
+        self.assertIn("Child's passport](docs/p2.md) expires 2027-02-01, before", clashes)
+
+    def test_deadline_during_another_plan_and_overlap_and_dependency(self):
+        self.plan("2027-03-trip", "Spring trip", starts="2027-03-01", ends="2027-03-15", depends=["2027-01-passport"])
+        self.plan("2027-01-lease", "End the lease", starts="2027-03-10", ends="2027-03-31",
+                  steps=[("01-handback", "Hand back the keys", "2027-03-12", ""),
+                         ("02-rent", "Rent", "2027-01-01", 'recurs: monthly\namount: "900"\ncurrency: EUR\nflow: out\n')])
+        self.plan("2027-01-passport", "Renew passport", steps=[("01-collect", "Collect new passport", "2027-03-20", "")])
+        clashes = self.run_now()
+        self.assertIn("[Hand back the keys](plans/2027-01-lease/05_guide/output/steps/01-handback.md) (End the lease) is due 2027-03-12, during [Spring trip]", clashes)
+        self.assertIn("overlaps", clashes)
+        self.assertIn("starts 2027-03-01, but it waits on [Renew passport]", clashes)
+        self.assertNotIn("[Rent]", clashes)  # recurring rent during a trip is normal, not a clash
+
+    def test_no_false_clashes(self):
+        self.doc("passport", "Your passport", "2030-01-01")
+        self.plan("2026-06-trip", "Past trip", starts="2026-06-01", ends="2026-06-10", uses=["docs/passport.md"])
+        self.plan("2027-03-trip", "Spring trip", starts="2027-03-01", ends="2027-03-15", months=6, uses=["docs/passport.md"])
+        self.plan("2027-01-plain", "No dates", steps=[("01-x", "Something", "2027-04-05", "")])
+        self.assertEqual(self.run_now().strip(), "- nothing")
+
+    def test_plan_date_fields_checked(self):
+        rel = "plans/p/CONTEXT.md"
+        p = self.D / rel
+        p.parent.mkdir(parents=True)
+        p.write_text("---\ntype: plan\ntitle: T\nstatus: intake\nopened: 2026-12-01\nstarts: 2027-03-15\nends: 2027-03-01\n"
+                     "docs-valid-months: six\ndocs-valid-from: arrival\n---\n# T\n", encoding="utf-8")
+        viols = []
+        check.check_card(p, rel, ROOT, viols)
+        self.assertTrue(any(r == "R-DATE-01" and "before" in m for r, _, m in viols))
+        self.assertTrue(any("docs-valid-months" in m for _, _, m in viols))
+        self.assertTrue(any("docs-valid-from" in m for _, _, m in viols))
+        p.write_text("---\ntype: plan\ntitle: T\nstatus: intake\nopened: 2026-12-01\nstarts: none\nends: none\n"
+                     "docs-valid-months: 0\n---\n# T\n", encoding="utf-8")
+        viols = []
+        check.check_card(p, rel, ROOT, viols)
+        self.assertEqual([v for v in viols if v[0] in ("R-DATE-01", "R-SCHEMA-01")], [])
+
+
 if __name__ == "__main__":
     unittest.main()

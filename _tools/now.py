@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Write now.md: what is overdue, due soon, open at intake, money ahead, waiting, expiring or stale.
+"""Write now.md: what clashes, is overdue, due soon, open at intake, money ahead, waiting, expiring or stale.
 
     python3 -I _tools/now.py [ROOT] [--days N] [--today YYYY-MM-DD]
     python3 -I _tools/now.py --changed life/places/home.md
@@ -11,9 +11,12 @@ ROOT defaults to the folder that holds _tools/. N (default 30) is how far ahead 
 calls a model. Never edit now.md by hand: rerun this. Standard library only.
 
 It reads:
-  plans/*/CONTEXT.md                       status, title, opened, depends-on, uses
-  plans/*/05_guide/output/steps/*.md       status, due, blocked-by, claims, amount, currency, flow, recurs, until
-  docs/*.md                                expires
+  plans/*/CONTEXT.md                       status, title, opened, depends-on, uses, starts, ends, docs-valid-*
+  plans/*/05_guide/output/steps/*.md       status, due, blocked-by, claims, amount, currency, flow, recurs, until, paid
+  docs/*.md                                expires, description, used-by
+Clashes are dates that collide across cards: a document that runs out before, during or too soon
+after a plan (docs-valid-months, from a verified rule), a deadline that falls during another plan,
+two plans whose dates overlap, and a plan that starts before the plan it depends on is finished.
   commons/claims/**/*.md                   expires (only claims an open step cites)
 A plan archived in _archive/plans/ counts as done. It also rebuilds plans/_index.md (via index.py).
 --changed CARD lists the open plans whose uses: names CARD, so they can be revisited.
@@ -164,6 +167,107 @@ def expand_recurring_dates(start, recurs, until, today, soon, paid_dates=None):
 
 def expand_money_dates(start, recurs, until, today, soon, paid_dates=None):
     return expand_recurring_dates(start, recurs, until, today, soon, paid_dates=paid_dates)
+
+
+def plan_window(f):
+    """Return (starts, ends) when a plan has real-world dates, else None. One date alone is a one-day window."""
+    s, e = parse_date(f.get("starts")), parse_date(f.get("ends"))
+    if not s and not e:
+        return None
+    s, e = s or e, e or s
+    return (s, e) if e >= s else None
+
+
+def parse_months(value):
+    s = str(value or "").strip()
+    return int(s) if re.fullmatch(r"\d{1,3}", s) else 0
+
+
+def norm_rel(path):
+    return str(path).replace("\\", "/").lstrip("./").strip("/")
+
+
+def find_clashes(plans, docs, today, plan_soon_days=60):
+    """Find dates that collide across the user's cards, using only dates already written down.
+
+    plans: slug -> {"title", "window": (starts, ends) or None, "valid_months", "valid_from": "starts"|"ends", "docs": [doc rel],
+                    "depends_on": [slug], "status", "steps": [(due, desc, rel, recurring)]}
+    docs:  rel  -> {"name", "expires": date or None}
+    Returns [(sort_date, key, text)], soonest first. Only clashes that still lie ahead are kept.
+    """
+    def plan_link(slug):
+        return f"[{plans[slug]['title']}](plans/{slug}/CONTEXT.md)"
+
+    def span(w):
+        return f"{w[0]}" if w[0] == w[1] else f"{w[0]} to {w[1]}"
+
+    clashes = []
+    dated = {slug: p for slug, p in plans.items() if p["window"] and p["window"][1] >= today}
+
+    # 1. A document the plan uses runs out before, during, or too soon after it.
+    for slug, p in dated.items():
+        s, e = p["window"]
+        months = p["valid_months"]
+        # Entry rules count from different days: some from arrival (starts), some from departure (ends).
+        anchor_word, anchor = ("starts", s) if p.get("valid_from") == "starts" else ("ends", e)
+        need = max(e, add_months(anchor, months))  # a document must at least last until the plan ends
+        for doc_rel in p["docs"]:
+            doc = docs.get(doc_rel)
+            if not doc or not doc["expires"] or doc["expires"] >= need:
+                continue
+            exp = doc["expires"]
+            word = "expired" if exp < today else "expires"
+            name = f"[{doc['name']}]({doc_rel})"
+            if exp < s:
+                text = f"{name} {word} {exp}, before {plan_link(slug)} starts on {s}."
+            elif exp <= e:
+                text = f"{name} {word} {exp}, during {plan_link(slug)} ({span(p['window'])})."
+            else:
+                text = (f"{name} {word} {exp}, but {plan_link(slug)} needs it valid until {need} "
+                        f"({months} months after it {anchor_word} on {anchor}).")
+            clashes.append((min(exp, s), f"doc|{slug}|{doc_rel}|{exp}|{need}", text))
+
+    # 2. A one-off deadline from one plan falls while another plan is happening.
+    for slug, p in plans.items():
+        for due, desc, rel, recurring in p["steps"]:
+            if recurring or not due or due < today:
+                continue
+            for other, q in dated.items():
+                if other != slug and q["window"][0] <= due <= q["window"][1]:
+                    clashes.append((due, f"during|{rel}|{other}|{due}",
+                                    f"[{desc}]({rel}) ({plans[slug]['title']}) is due {due}, "
+                                    f"during {plan_link(other)} ({span(q['window'])})."))
+
+    # 3. Two plans with dates overlap.
+    slugs = sorted(dated)
+    for i, a in enumerate(slugs):
+        for b in slugs[i + 1:]:
+            (sa, ea), (sb, eb) = dated[a]["window"], dated[b]["window"]
+            if sa <= eb and sb <= ea:
+                clashes.append((max(sa, sb), f"overlap|{a}|{b}|{sa}|{sb}",
+                                f"{plan_link(a)} ({span((sa, ea))}) overlaps {plan_link(b)} ({span((sb, eb))}): "
+                                f"check they fit together."))
+
+    # 4. A plan starts before the plan it waits on is finished.
+    for slug, p in dated.items():
+        s = p["window"][0]
+        if s < today:
+            continue
+        for dep in p["depends_on"]:
+            q = plans.get(dep)
+            if not q or q["status"] == "done":
+                continue
+            late = [(due, desc, rel) for due, desc, rel, _ in q["steps"] if due and due >= s]
+            for due, desc, rel in late:
+                clashes.append((s, f"dep|{slug}|{rel}|{due}",
+                                f"{plan_link(slug)} starts {s}, but it waits on {plan_link(dep)}, "
+                                f"where [{desc}]({rel}) is not due until {due}."))
+            if not q["steps"] and q["status"] in ("intake", "researching", "verifying", "planning") \
+                    and (s - today).days <= plan_soon_days:
+                clashes.append((s, f"dep|{slug}|{dep}|unplanned|{s}",
+                                f"{plan_link(slug)} starts {s}, but {plan_link(dep)}, which it waits on, "
+                                f"has no steps yet."))
+    return sorted(clashes, key=lambda c: (c[0], c[1]))
 
 
 def ics_escape(text):
@@ -357,10 +461,21 @@ def main():
         return
 
     cited_claims = {}
+    plan_info = {}
     for slug, (folder, f) in plans.items():
         if slug in done:
             continue
         plan_st = status(f)
+        plan_info[slug] = {
+            "title": str(f.get("title") or slug).strip(),
+            "window": plan_window(f),
+            "valid_months": parse_months(f.get("docs-valid-months")),
+            "valid_from": str(f.get("docs-valid-from") or "ends").strip().lower(),
+            "docs": [norm_rel(u) for u in as_list(f.get("uses")) if norm_rel(u).startswith("docs/")],
+            "depends_on": [str(d).strip() for d in as_list(f.get("depends-on"))],
+            "status": plan_st,
+            "steps": [],
+        }
         if plan_st in ("intake", "researching", "verifying", "planning"):
             title = str(f.get("title") or slug).strip()
             opened = str(f.get("opened") or "").strip()
@@ -394,6 +509,7 @@ def main():
             until = parse_date(s.get("until"))
             paid_dates = {pd for pd in (parse_date(x) for x in as_list(s.get("paid"))) if pd}
             is_recurring = rec in ("weekly", "monthly", "yearly")
+            plan_info[slug]["steps"].append((d, desc, rel, is_recurring))
             if d:
                 rrule = ""
                 if is_recurring:
@@ -429,9 +545,22 @@ def main():
                 cited_claims.setdefault(claim_p, set()).add(slug)
 
     docs_dir = root / "docs"
+    doc_info = {}
     if docs_dir.is_dir():
         for card in sorted(docs_dir.glob("*.md")):
-            d = parse_date(front(card).get("expires"))
+            df = front(card)
+            doc_rel = card.relative_to(root).as_posix()
+            doc_info[doc_rel] = {
+                "name": str(df.get("description") or card.stem).strip(),
+                "expires": parse_date(df.get("expires")),
+            }
+            # A doc card can name its plans in used-by: instead of the plan naming it in uses:.
+            for u in as_list(df.get("used-by")):
+                u = norm_rel(u)
+                slug_u = u.split("/")[1] if u.startswith("plans/") and u.count("/") >= 1 else u
+                if slug_u in plan_info and doc_rel not in plan_info[slug_u]["docs"]:
+                    plan_info[slug_u]["docs"].append(doc_rel)
+            d = parse_date(df.get("expires"))
             if d and d <= doc_soon:
                 rel = card.relative_to(root).as_posix()
                 word = "expired" if d < today else "expires"
@@ -439,6 +568,11 @@ def main():
                 ics_events.append((d, f"doc:{rel}", f"{card.stem} {word}", f"Seraph document: {rel}", ""))
                 if d <= doc_urgent:
                     notify_items.append((f"{rel}|{d.isoformat()}", d, f"Doc {word}: {card.stem}"))
+
+    clashes = find_clashes(plan_info, doc_info, today)
+    for cdate, ckey, ctext in clashes:
+        plain = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", ctext)
+        notify_items.append((f"clash|{ckey}", cdate, f"Clash: {plain}"))
 
     for claim, slugs in sorted(cited_claims.items()):
         if not claim.exists():
@@ -472,6 +606,7 @@ def main():
         "",
     ]
     for title, rows in (
+        ("Clashes to sort out", [f"- {text}" for _, _, text in clashes]),
         ("Overdue", [r for _, r in sorted(overdue)]),
         (f"Due in the next {days} days", [r for _, r in sorted(due)]),
         ("Open plans (before active)", intake_open),
@@ -491,7 +626,7 @@ def main():
             check=False,
         )
     print(
-        f"wrote now.md: {len(overdue)} overdue, {len(due)} due soon, {len(intake_open)} at intake, "
+        f"wrote now.md: {len(clashes)} clash(es), {len(overdue)} overdue, {len(due)} due soon, {len(intake_open)} at intake, "
         f"{len(money_items)} money item(s), {len(expiring)} expiring, {len(stale)} stale"
     )
 

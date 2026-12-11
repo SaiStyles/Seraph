@@ -602,14 +602,14 @@ def check_card(path, rel, root, violations, run_quotes_for_claim=False):
             break
 
     # R-DATE-01: date fields
-    for field_name in ("due", "expires", "checked", "opened", "issued", "until"):
+    for field_name in ("due", "expires", "checked", "opened", "issued", "until", "starts", "ends"):
         if field_name not in front:
             continue
         raw_val = str(front.get(field_name, "")).strip()
         if not raw_val or PLACEHOLDER.search(raw_val):
             continue
         low = raw_val.lower()
-        if field_name in ("due", "expires", "until") and low == "none":
+        if field_name in ("due", "expires", "until", "starts", "ends") and low == "none":
             continue
         if exp_type == "doc" and (
             low in ("none", "unknown", "not given", "tbd")
@@ -618,6 +618,19 @@ def check_card(path, rel, root, violations, run_quotes_for_claim=False):
             continue
         if not is_valid_iso_date(raw_val):
             violations.append(("R-DATE-01", rel, f"`{field_name}: {raw_val}` is not YYYY-MM-DD"))
+
+    # Optional plan dates, read by now.py to find clashes
+    if exp_type == "plan":
+        starts = str(front.get("starts", "")).strip()
+        ends = str(front.get("ends", "")).strip()
+        if is_valid_iso_date(starts) and is_valid_iso_date(ends) and ends < starts:
+            violations.append(("R-DATE-01", rel, f"`ends: {ends}` is before `starts: {starts}`"))
+        months = str(front.get("docs-valid-months", "")).strip()
+        if months and not PLACEHOLDER.search(months) and not re.fullmatch(r"\d{1,3}", months):
+            violations.append(("R-SCHEMA-01", rel, f"`docs-valid-months: {months}` must be a whole number of months (0 if no rule)"))
+        valid_from = str(front.get("docs-valid-from", "")).strip().lower()
+        if valid_from and not PLACEHOLDER.search(valid_from) and valid_from not in ("starts", "ends"):
+            violations.append(("R-SCHEMA-01", rel, f"`docs-valid-from: {valid_from}` must be `starts` or `ends`"))
 
     # Optional step money fields
     if exp_type == "step":
