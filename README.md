@@ -30,7 +30,7 @@ You tell your agent about a trip in March and, a week later, about moving flat t
 - 2026-12-31 Give notice on the old flat
 ```
 
-That is real output from `_tools/now.py` on made-up plans. The six months come from the entry rule the trip plan was checked against, not from the model's memory. It also flags a plan that starts before the plan it depends on is done, and a document that runs out before or during a plan.
+That is real output from `_tools/now.py` on made-up plans, with the links taken out. The six months come from the entry rule the trip plan was checked against, not from the model's memory. It also flags a plan that starts before the plan it depends on is done, and a document that runs out before or during a plan.
 
 ---
 
@@ -92,7 +92,7 @@ Passport numbers, IBANs, tax IDs and scans stay in your password manager. Cards 
 ## Go deeper
 
 - [AGENTS.md](AGENTS.md): how the workspace is laid out, the map every agent reads first
-- [SECURITY.md](SECURITY.md): threat model, prompt injection, what CI does and does not check
+- [SECURITY.md](SECURITY.md): threat model, prompt injection, what the quote check does and does not prove
 - [CONTRIBUTING.md](CONTRIBUTING.md): changing Seraph and running the tests
 
 ## Why the name
