@@ -16,7 +16,7 @@
 !/mcp_config.json
 !/hooks.json
 
-# Public factory, doors, setup, and tests
+# Public factory, doors, and tests
 !/.agents/
 !/.claude/
 !/.github/
@@ -28,7 +28,6 @@
 !/assets/
 !/doors/
 !/hooks/
-!/setup/
 !/skills/
 !/tests/
 

@@ -1,17 +1,19 @@
 ---
 type: user
 description: "Who the user is and how Seraph should talk to them"
-language: "{the language to answer in}"
-home-country: "{ISO code of where they live now}"
+language: "{inferred from how the user writes}"
+home-country: "{ISO code once mentioned, or unknown}"
 ---
 
-# {User's first name or nickname}
+<!-- Created lazily on first real conversation. Fill only what you observed or were told; replace or remove unknown placeholders (never interview the user just to fill this file). -->
+
+# {User's name, or User}
 
 ## How to talk to me
-{Tone, length, what annoys me, what helps when I am stressed.}
+<!-- Inferred from how the user writes; update whenever they show a preference. -->
 
 ## What I care about
-{Priorities: money, time, safety, family, the environment...}
+<!-- Picked up from real moments over time. -->
 
 ## Standing constraints
-{Diet, health, budget habits, accessibility, anything every plan should respect.}
+<!-- Picked up from real moments over time. -->

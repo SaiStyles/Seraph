@@ -160,7 +160,7 @@ git clone https://github.com/SaiStyles/Seraph.git
 cd Seraph
 ```
 
-Open your agent and tell it what is going on. On your first run, Seraph asks a few quick questions to build your profile (and if you show up with something urgent, it helps with that first).
+Open your agent and just start talking. There is no setup questionnaire or onboarding form: Seraph picks up your preferences, people, places, and document dates passively as you talk, saving them quietly into `~/.seraph` with a one-line receipt.
 
 > [!TIP]
 > **Your files stay safe across updates.** However you install Seraph, your private cards live in `~/.seraph`, so plugin updates and fresh clones never touch them. Want them on an encrypted drive instead? Set `SERAPH_DATA_DIR`. Run `python3 -I _tools/now.py --where` anytime to see the active path.

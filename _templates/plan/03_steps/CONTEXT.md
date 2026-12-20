@@ -6,7 +6,7 @@ One job: turn the verified rules into dated steps the user approves, then guide 
 - Working (this run): `../01_intake/output/intake.md`
 - Working (this run): `../02_rules/output/rules.md`, and the claim cards it links
 - Working (this run): `output/` (the step cards so far)
-- Reference (every run): `../../../USER.md`
+- Reference (if it exists): `../../../USER.md`
 - Reference (every run): `../../../_shared/risk.md`
 - Reference (every run): `../../../_shared/voice.md`
 - Reference (every run): `../../../_templates/step.md`

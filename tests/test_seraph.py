@@ -49,7 +49,7 @@ def tearDownModule():
 def copy_public(dst):
     """A public-only copy of the code folder: no generated indexes, no private files."""
     skip = shutil.ignore_patterns("__pycache__", "_index.md", ".seraph-data")
-    for name in ("_tools", "_shared", "_templates", "_meta", "doors", "setup"):
+    for name in ("_tools", "_shared", "_templates", "_meta", "doors"):
         shutil.copytree(ROOT / name, dst / name, ignore=skip)
     for name in ("AGENTS.md", "CONTEXT.md", ".gitignore"):
         shutil.copy2(ROOT / name, dst / name)
